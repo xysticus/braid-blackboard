@@ -185,7 +185,7 @@ let journal_de_l_image ~(l : Conforme.lettre) ~k ~n ~images ~n_lettres ~s ~poids
    dans le film (la page en répartit les lettres sur plusieurs workers). Rend les anomalies. L'ordre des calculs est
    celui du Python, y compris celui des appels qui remplissent le cache des cartes : les derniers chiffres en
    dépendent. *)
-let film ?(images = 48) ?(fenetre = 0.5) ?(verifie = false) ?(sans_fantomes = false) ?(libre = false) ?(sans_maillage = false) ?(satellites = 0) ?(pur = false) ?(etude = false) ?(detente = false) ?(premiere = true) ?lettres ~hauteur ~largeur ~marge ~rendu tresse =
+let film ?(images = 48) ?(fenetre = 0.5) ?(souple = false) ?(verifie = false) ?(sans_fantomes = false) ?(libre = false) ?(sans_maillage = false) ?(satellites = 0) ?(pur = false) ?(etude = false) ?(detente = false) ?(premiere = true) ?lettres ~hauteur ~largeur ~marge ~rendu tresse =
   let entiers = List.map Tresses.entier_de_lettre tresse in
   let nb_trous = (match entiers with [] -> 5 | _ -> List.fold_left (fun a x -> max a (abs x)) 0 entiers) + 1 in
   let h_int = hauteur -. (2. *. marge) and l_int = largeur -. (2. *. marge) in
@@ -210,6 +210,9 @@ let film ?(images = 48) ?(fenetre = 0.5) ?(verifie = false) ?(sans_fantomes = fa
       in
       let dans_fenetre = List.filter (fun n -> 0. < poids_de.(n) && poids_de.(n) < 1.) (List.init images (fun n -> n + 1)) in
       let precedent = ref None and triangule = ref None in
+      let cache_souple = Hashtbl.create 8 in
+      (* le raccord souple (essai du 2026-11-29) : les partenaires des pieds, par l'action de σ sur l'état k *)
+      let partenaires = lazy (Raccord_souple.partenaires l sigma) in
       for n = 1 to images do
         let s = temps.(n) and poids = poids_de.(n) in
         let maillage = ref [] and reperes = ref [] and lignes_bis = ref [] and reperes_bis = ref [] and trajets = ref [] and morph = ref [] in
@@ -224,6 +227,13 @@ let film ?(images = 48) ?(fenetre = 0.5) ?(verifie = false) ?(sans_fantomes = fa
             let lignes, pieds = Conforme.dessin_pur l ~reduction 0 s and bis, pieds_bis = Conforme.dessin_pur l ~reduction 1 s in
             reperes := pieds; trajets := Conforme.trajets l ~reduction s; morph := (let m = Conforme.dessin_morph l ~reduction s s in if detente then Detente.detend m (Conforme.trous_ecran l ~reduction s) l.clou (4. *. s *. (1. -. s)) else m); lignes_bis := bis; reperes_bis := pieds_bis;
             (lignes, reduction)
+          end
+          else if souple && 0. < poids && poids < 1. then begin
+            match Raccord_souple.lignes (Lazy.force partenaires) ~cache:cache_souple l s poids with
+            | lignes -> (lignes, 1.)
+            | exception e ->
+                anomalies := { lettre = k; image = n; detail = "raccord souple : " ^ Printexc.to_string e } :: !anomalies;
+                (match !precedent with Some (_, r, lignes) -> (lignes, r) | None -> dessin_reduit l 0 s)
           end
           else if 0. < poids && poids < 1. then begin
             let r =

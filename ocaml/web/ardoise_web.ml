@@ -218,7 +218,7 @@ let statique_tresse mode mot =
         verifie_limites ~conforme:true tresse;
         let _, _, (film, ecart), _ = prepare_triangulation tresse in
         image_triangulation film ecart
-    | "conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_pur" | "conforme_pur_detendu" ->
+    | "conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple" ->
         verifie_limites tresse;
         image_conforme { x = marge; y = marge } (Film_conforme.image_finale ~hauteur:cote ~largeur:cote ~marge tresse)
     | m ->
@@ -260,14 +260,14 @@ let film_tresse mode mot rendu =
               appelle im (k - debut) (total + 1 - debut)
             end);
         Js.string ""
-    | ("conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_pur" | "conforme_pur_detendu") as mode ->
+    | ("conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple") as mode ->
         (* conforme_libre : les arcs ne passent plus par les points « fantômes » (les pieds sur la plus claire des deux lignes de
            construction pendant le raccord) ; sert au banc d'essai etude/lacets, pas à la page publique *)
         verifie_limites ~conforme:true tresse;
         let total = 1 + (nombre_images_conforme * List.length tresse) in
         let k = ref 0 in
         let anomalies =
-          Film_conforme.film ~verifie:true ~sans_fantomes:(mode = "conforme_libre") ~libre:(mode = "conforme_libre") ~sans_maillage:(mode = "conforme_sans_maillage") ~satellites:(if mode = "conforme_satellites" then 8 else 0) ~detente:(mode = "conforme_detendu" || mode = "conforme_pur_detendu") ~pur:(mode = "conforme_pur" || mode = "conforme_pur_detendu") ~etude ~hauteur:cote ~largeur:cote ~marge
+          Film_conforme.film ~souple:(mode = "conforme_souple") ~verifie:true ~sans_fantomes:(mode = "conforme_libre") ~libre:(mode = "conforme_libre") ~sans_maillage:(mode = "conforme_sans_maillage") ~satellites:(if mode = "conforme_satellites" then 8 else 0) ~detente:(mode = "conforme_detendu" || mode = "conforme_pur_detendu") ~pur:(mode = "conforme_pur" || mode = "conforme_pur_detendu") ~etude ~hauteur:cote ~largeur:cote ~marge
             ~rendu:(fun im ->
               let image = image_conforme { x = marge; y = marge } im in
               if !k = 0 then ignore (avec_chapitres (chapitres_reguliers ~par_lettre:nombre_images_conforme (List.length tresse)) image);
@@ -394,7 +394,7 @@ let film_lettres_gen ~images ~verifie mode mot (lettres : float Js.js_array Js.t
     let nom = Js.to_string mode in
     let etude = String.ends_with ~suffix:"+etude" nom in
     let nom = if etude then String.sub nom 0 (String.length nom - 6) else nom in
-    if not (List.mem nom [ "conforme"; "conforme_libre"; "conforme_sans_maillage"; "conforme_satellites"; "conforme_detendu"; "conforme_pur"; "conforme_pur_detendu" ]) then
+    if not (List.mem nom [ "conforme"; "conforme_libre"; "conforme_sans_maillage"; "conforme_satellites"; "conforme_detendu"; "conforme_pur"; "conforme_pur_detendu"; "conforme_souple" ]) then
       invalid_arg ("film_lettres : mode " ^ nom);
     verifie_limites ~conforme:true tresse;
     let lettres = List.sort compare (List.map int_of_float (Array.to_list (Js.to_array lettres))) in
@@ -404,7 +404,7 @@ let film_lettres_gen ~images ~verifie mode mot (lettres : float Js.js_array Js.t
       ref ((if premiere then [ 0 ] else []) @ List.concat_map (fun k -> List.init images (fun n -> 1 + (images * k) + n)) lettres)
     in
     let anomalies =
-      Film_conforme.film ~images ~verifie ~sans_fantomes:(nom = "conforme_libre") ~libre:(nom = "conforme_libre") ~sans_maillage:(nom = "conforme_sans_maillage")
+      Film_conforme.film ~images ~souple:(nom = "conforme_souple") ~verifie ~sans_fantomes:(nom = "conforme_libre") ~libre:(nom = "conforme_libre") ~sans_maillage:(nom = "conforme_sans_maillage")
         ~satellites:(if nom = "conforme_satellites" then 8 else 0) ~detente:(nom = "conforme_detendu" || nom = "conforme_pur_detendu") ~pur:(nom = "conforme_pur" || nom = "conforme_pur_detendu") ~etude ~premiere ~lettres ~hauteur:cote ~largeur:cote ~marge
         ~rendu:(fun im ->
           match !numeros with

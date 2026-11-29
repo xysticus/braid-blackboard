@@ -168,3 +168,23 @@ diagramme de courbes (vue 1, `?diagramme`, points fixes en gris). « détendu »
 s'applique aux trois (pour la triangulation et le diagramme, sur toutes les images, avec l'écart de leurs brins) ; les cases qui ne concernent que les
 lacets conformes (fantômes, maillage, sans maillage, satellites, projection, arcs libres, régions) sont grisées. Le banc crée son
 worker avec `travail.js?v=<heure>` : il joue toujours les scripts du disque, pas ceux du cache du navigateur.
+
+## Le raccord souple (2026-11-29)
+
+Idée de l'utilisateur, case « souple » (ou `?souple`), mode `conforme_souple`. Avant et après le raccord, c'est le film conforme. Pendant le
+raccord, plus de triangulation : chacun des deux dessins (état k sur L–A–B–R, état k + 1 sur L–B–A–R) est calculé par la carte conforme sur une
+ligne qui se brise à chaque pied des trois morceaux du bloc (`Conforme.dessin_souple` : ces pieds deviennent des sommets de la ligne ; sans
+déplacement, le dessin est celui du film conforme à 0,002 px près). Chaque pied va vers son partenaire dans l'autre dessin, donné par l'action
+de σ sur l'état (`Tresses.agit_origines`, `Tresses.bigones`) : un pied qui subsiste et son image se rejoignent à mi-chemin, un pied qui
+s'annule s'approche de son partenaire d'annulation, un pied né part de son père (`ocaml/lib/raccord_souple.ml`). Au milieu du raccord, on
+passe d'un dessin à l'autre. Les pieds ne font que 85 % du chemin (tout à fait, deux pieds se confondraient et la carte ne se calculerait
+plus) ; si la carte échoue, on recule de 30 %. `Conforme.cree ?jacobienne` réutilise la jacobienne de Newton d'une image à l'autre.
+
+Vérifié (mots relus, croisements, `Film_conforme.film ~verifie`) : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`,
+`4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images sur `1 -2 1 -2` : 95 px (71 px pour le film détendu). Lent : 15 à 30 s par
+mot en OCaml natif, 17 s dans le banc pour `1 -2 1 -2` (workers par lettre). Les repères du banc (points et tangentes sur les lignes de
+construction) restent ceux des segments droits.
+
+Essai abandonné le même jour : des arcs d'ellipse (demi-ellipses sur la corde, puis ellipses dont le trou contourné est un foyer) avec
+tassement des pieds ; justes sur une lettre, faux sur les mots plus chargés (pieds écrasés contre les trous, descentes au clou qui se croisent).
+

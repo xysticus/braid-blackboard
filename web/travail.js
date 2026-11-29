@@ -595,7 +595,7 @@ onmessage = (e) => {
     return;
   }
   const { mode, mot } = d;
-  if (/^conforme(_detendu)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
+  if (/^conforme(_detendu|_souple)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
   if (mode === 'triangulation_envers') { filmEnvers(mot); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'curseurs') { demarreCurseurs(mot); return; }

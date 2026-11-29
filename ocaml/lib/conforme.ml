@@ -149,7 +149,7 @@ exception Pas_de_convergence of string
 (* La carte du demi-plan supérieur (w) sur la région au-dessus de la ligne brisée de sommets V_0 ... V_(m-1) (y vers
    le haut, V_0 et V_(m-1) à la même hauteur, demi-droites horizontales au-delà). ecarts : écarts de départ de la
    méthode de Newton (par défaut, les longueurs des segments). *)
-let cree ?ecarts sommets =
+let cree ?ecarts ?jacobienne sommets =
   let m = Array.length sommets in
   let cotes_c = Array.init (m - 1) (fun k -> Complex.sub sommets.(k + 1) sommets.(k)) in
   let longueurs = Array.map module_c cotes_c in
@@ -160,26 +160,42 @@ let cree ?ecarts sommets =
      sur leurs logarithmes, jacobienne par différences finies, pas borné à 1 *)
   let x = ref (Array.map log (match ecarts with None -> longueurs | Some e -> e)) in
   let ecart_relatif e = Array.mapi (fun k c -> (c /. longueurs.(k)) -. 1.) (cotes beta (Array.map exp e) 120) in
+  let calcule_jac f =
+    let n = Array.length !x in
+    let jac = Array.make_matrix n n 0. in
+    for k = 0 to n - 1 do
+      let y = Array.copy !x in
+      y.(k) <- y.(k) +. 1e-7;
+      let fy = ecart_relatif y in
+      for i = 0 to n - 1 do
+        jac.(i).(k) <- (fy.(i) -. f.(i)) /. 1e-7
+      done
+    done;
+    jac
+  in
+  (* [jacobienne] (le raccord souple du banc d'essai) : une jacobienne gardée d'un appel à l'autre, réutilisée tant que la norme de
+     l'erreur baisse d'au moins moitié à chaque pas ; recalculée sinon. Sans elle, Newton recalcule la jacobienne à chaque pas. *)
+  let n = Array.length !x in
+  let gardee = match jacobienne with Some r -> (match !r with Some j when Array.length j = n -> Some j | _ -> None) | None -> None in
+  let jac_courante = ref gardee and precedente = ref infinity in
   let rec newton iteration =
     if iteration = 80 then raise (Pas_de_convergence "Schwarz–Christoffel : les antécédents des sommets ne convergent pas");
     let f = ecart_relatif !x in
-    if Array.fold_left (fun a v -> Float.max a (Float.abs v)) 0. f >= 1e-11 then begin
-      let n = Array.length !x in
-      let jac = Array.make_matrix n n 0. in
-      for k = 0 to n - 1 do
-        let y = Array.copy !x in
-        y.(k) <- y.(k) +. 1e-7;
-        let fy = ecart_relatif y in
-        for i = 0 to n - 1 do
-          jac.(i).(k) <- (fy.(i) -. f.(i)) /. 1e-7
-        done
-      done;
+    let erreur = Array.fold_left (fun a v -> Float.max a (Float.abs v)) 0. f in
+    if erreur >= 1e-11 then begin
+      let jac =
+        match (jacobienne, !jac_courante) with
+        | Some _, Some j when erreur < 0.5 *. !precedente -> j
+        | _ -> let j = calcule_jac f in jac_courante := Some j; j
+      in
+      precedente := erreur;
       let pas = resous jac f in
       x := Array.mapi (fun k v -> v -. Float.min 1. (Float.max (-1.) pas.(k))) !x;
       newton (iteration + 1)
     end
   in
   newton 0;
+  (match jacobienne with Some r -> r := !jac_courante | None -> ());
   let ecarts = Array.map exp !x in
   let w = cumul_depuis_zero ecarts in
   let tables = tables_du_bord beta w ecarts longueurs in
@@ -470,6 +486,88 @@ let dessin l ~reduction e s =
       let dernier = descente b_.(k - 1) (Complex.conj pl.(k - 1).position) in
       Array.concat ((premier :: arcs) @ [ dernier ]))
     pieds (List.combine wh wb)
+
+(* Le dessin conforme sur une ligne brisée à chaque pied (essai du 2026-11-29, idée de l'utilisateur : la souplesse vient de ce que la
+   ligne peut se plier à chaque pied d'arc). Les pieds des trois morceaux du bloc (L–A, A–B, B–R) deviennent des sommets de la ligne,
+   rangés comme sur la ligne brisée ; [deplace li j z] donne la place du pied j du lacet li (z : sa place sur la ligne brisée, y vers
+   le haut, avant aplatissement). Les autres pieds restent sur les demi-droites de l'axe. Sans [deplace], le dessin est celui de
+   [dessin] (des sommets alignés ne changent pas la carte). Les arcs sont les images des demi-cercles entre les antécédents des pieds,
+   qui sont ceux des sommets ; les descentes, les géodésiques du bas jusqu'au clou. [cache] : écarts de la carte précédente (départ
+   de Newton), par état, côté et nombre de sommets. *)
+let dessin_souple ?(deplace = fun _ _ z -> z) ?cache l ~reduction e s =
+  let v = ligne l e s in
+  let aplati = aplati l ~reduction s and y_axe = l.y_axe in
+  let ecran en_haut (zs : Complex.t array) =
+    Array.map (fun (z : Complex.t) -> { x = z.re; y = (if en_haut then y_axe -. (z.im *. aplati) else y_axe +. (z.im *. aplati)) }) zs
+  in
+  let lacets = l.etats.(e).Tresses.lacets in
+  let pieds = Array.of_list (List.map (fun lacet -> Array.map (fun x -> pied l e x s v) lacet) lacets) in
+  let du_bloc = ref [] in
+  Array.iteri (fun li pl -> Array.iteri (fun j p -> if p.morceau >= 1 && p.morceau <= 3 then du_bloc := (p.morceau, p.longueur, li, j) :: !du_bloc) pl) pieds;
+  let tries = List.sort compare !du_bloc in
+  let sommets = ref [ v.(0) ] and nb = ref 1 and indice = Hashtbl.create 16 in
+  for m = 1 to 3 do
+    List.iter
+      (fun (mm, _, li, j) ->
+        if mm = m then begin
+          Hashtbl.replace indice (li, j) !nb;
+          sommets := deplace li j pieds.(li).(j).position :: !sommets;
+          incr nb
+        end)
+      tries;
+    sommets := v.(m) :: !sommets;
+    incr nb
+  done;
+  let sommets = Array.of_list (List.rev !sommets) in
+  let m = Array.length sommets in
+  let carte en_haut sv =
+    let cle = (e, en_haut, m) in
+    match cache with
+    | Some t ->
+        let ecarts, jac = match Hashtbl.find_opt t cle with Some (ec, j) -> (Some ec, j) | None -> (None, ref None) in
+        let c = cree ?ecarts ~jacobienne:jac sv in
+        Hashtbl.replace t cle (c.ecarts, jac);
+        c
+    | None -> cree sv
+  in
+  let haut = carte true sommets and bas = carte false (Array.map Complex.conj sommets) in
+  (* antécédent et place d'un pied, dans la carte du haut ou du bas *)
+  let place li j = match Hashtbl.find_opt indice (li, j) with Some k -> sommets.(k) | None -> pieds.(li).(j).position in
+  let antecedent_pied (c : carte) li j =
+    match Hashtbl.find_opt indice (li, j) with
+    | Some k -> c.w.(k)
+    | None -> let p = pieds.(li).(j) in antecedent_bord c (if p.morceau = 0 then 0 else m) p.longueur
+  in
+  let zc = c l.clou.x ((l.clou.y -. y_axe) /. aplati) in
+  let wc = antecedent bas zc in
+  let descente w z =
+    let a = wc.re and b = wc.im in
+    let u = Array.map (fun t -> 1. -. cos (Float.pi *. t /. 2.)) (linspace 0. 1. 200) in
+    let ws =
+      if Float.abs (a -. w) < 1e-9 *. (1. +. Float.abs b) then Array.map (fun f -> c w (b *. f)) u
+      else
+        let mm = ((a *. a) +. (b *. b) -. (w *. w)) /. (2. *. (a -. w)) in
+        let rho = Float.abs (w -. mm) in
+        let phi0 = if w > mm then 0. else Float.pi and phi1 = Float.atan2 b (a -. mm) in
+        Array.map (fun f -> let phi = phi0 +. ((phi1 -. phi0) *. f) in c (mm +. (rho *. cos phi)) (rho *. sin phi)) u
+    in
+    ecran false (chemin ~z1:zc bas ws z)
+  in
+  Array.to_list
+    (Array.mapi
+       (fun li pl ->
+         let k = Array.length pl in
+         let wh = Array.init k (fun j -> antecedent_pied haut li j) and wb = Array.init k (fun j -> antecedent_pied bas li j) in
+         let z j = place li j in
+         let premier = renverse (descente wb.(0) (Complex.conj (z 0))) in
+         let arcs =
+           List.init (k - 1) (fun j ->
+               if j mod 2 = 0 then ecran true (chemin ~z1:(z (j + 1)) haut (demi_cercle wh.(j) wh.(j + 1)) (z j))
+               else ecran false (chemin ~z1:(Complex.conj (z (j + 1))) bas (demi_cercle wb.(j) wb.(j + 1)) (Complex.conj (z j))))
+         in
+         let dernier = descente wb.(k - 1) (Complex.conj (z (k - 1))) in
+         Array.concat ((premier :: arcs) @ [ dernier ]))
+       pieds)
 
 (* Ce que la carte projette, pour l'étude : les antécédents réels des sommets de la ligne brisée, celui du clou (dans le demi-plan du
    bas), et les arcs de chaque lacet comme demi-cercles du demi-plan w, entre les antécédents de leurs pieds (arcs du haut, puis du bas,
