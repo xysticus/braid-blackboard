@@ -84,7 +84,7 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   point 7. **Le raccord souple** (case « souple », `?souple`, mode `conforme_souple`, 2026-11-29, idée de l'utilisateur) : pendant le raccord, plus de
   triangulation ; la ligne de la carte conforme se plie à chaque pied (`Conforme.dessin_souple`) et chaque pied va vers son partenaire dans l'autre
   dessin (`ocaml/lib/raccord_souple.ml`, partenaires par `Tresses.agit_origines` et `bigones`) ; juste sur les mots essayés, lent. Essai abandonné le
-  même jour : des arcs d'ellipse avec tassement des pieds. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre` = états du banc (non déployés), à ne pas confondre avec les `v1.N` déployables.
+  même jour : des arcs d'ellipse avec tassement des pieds. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` = états du banc (non déployés), à ne pas confondre avec les `v1.N` déployables.
 - `etude/3d/` : **banc d'essai de la vue 3D** (non déployé, `etude/3d/README.md`) : la tresse dans un cylindre, une tranche par lettre, WebGL 2
   sans dépendance (`vue3d.js`, réutilisable ; `page.js` pour le banc). De face : le diagramme ; de dessus : le film. **Le disque qui descend** porte le méandre à
   sa hauteur (`disque.js` : les images du film conforme détendu, calculées par `web/travail.js`, déformées par un homéomorphisme du plan pour que les trous
