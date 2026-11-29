@@ -39,6 +39,8 @@ et entraîne les lacets.
    (`filmRetraction`, mode `rencontres`) en est la version automatique.
 
 8. **Le raccord souple (2026-11-29, idée de l'utilisateur, dans le banc, tag `banc-souple`).** Pendant le raccord du film conforme, la ligne de la
-   carte se plie à chaque pied et chaque pied va vers son partenaire dans l'autre dessin, au lieu de la triangulation (`etude/lacets/README.md`,
-   `docs/ocaml.md`). Juste sur les quatre mots essayés, passage lisse, mais lent. À décider : le proposer dans la page (il faudrait d'abord
-   l'accélérer), le détendre, l'essayer sur des mots plus chargés. Essayé et abandonné le même jour : des arcs d'ellipse avec tassement des pieds.
+   carte se plie aux pieds de L–A et de B–R et chaque pied va vers son partenaire dans l'autre dessin, au lieu de la triangulation
+   (`etude/lacets/README.md`, `docs/ocaml.md`). Juste sur les quatre mots essayés, sauts du même ordre que le film détendu, mais lent : 3 à 12 s
+   par mot en natif (2026-11-29 : les pieds de A–B, qui ne bougent pas, ne sont plus des sommets ; deux à trois fois plus rapide). À décider : le
+   proposer dans la page (il faudrait l'accélérer encore, par exemple avec des pieds sur une courbe à peu de sommets), le détendre, l'essayer sur
+   des mots plus chargés. Essayé et abandonné le même jour : des arcs d'ellipse avec tassement des pieds.

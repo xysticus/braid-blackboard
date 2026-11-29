@@ -82,8 +82,9 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   `lanceLibre`, `majTemoinLibre`, `prechargeLibre` dans `etude/lacets/etude.js`, `ardoise.film_lettres_rapide`). Le banc charge ses fichiers avec `?v=<heure>` (script inline
   de `etude/lacets/index.html`) pour que le navigateur n'en garde pas d'ancienne version. Détail et mesures : `etude/lacets/README.md` ; la suite prévue (proposer la rétractation dans la page publique en générant le mot associé) : `docs/prochaines_etapes.md`
   point 7. **Le raccord souple** (case « souple », `?souple`, mode `conforme_souple`, 2026-11-29, idée de l'utilisateur) : pendant le raccord, plus de
-  triangulation ; la ligne de la carte conforme se plie à chaque pied (`Conforme.dessin_souple`) et chaque pied va vers son partenaire dans l'autre
-  dessin (`ocaml/lib/raccord_souple.ml`, partenaires par `Tresses.agit_origines` et `bigones`) ; juste sur les mots essayés, lent. Essai abandonné le
+  triangulation ; la ligne de la carte conforme se plie aux pieds de L–A et de B–R (`Conforme.dessin_souple ~sommets_sur` ; ceux de A–B ne bougent pas)
+  et chaque pied va vers son partenaire dans l'autre dessin (`ocaml/lib/raccord_souple.ml`, partenaires par `Tresses.agit_origines` et `bigones`) ;
+  juste sur les mots essayés, mais lent (3 à 12 s par mot en natif ; le coût de la carte croît comme le cube du nombre de sommets). Essai abandonné le
   même jour : des arcs d'ellipse avec tassement des pieds. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` = états du banc (non déployés), à ne pas confondre avec les `v1.N` déployables.
 - `etude/3d/` : **banc d'essai de la vue 3D** (non déployé, `etude/3d/README.md`) : la tresse dans un cylindre, une tranche par lettre, WebGL 2
   sans dépendance (`vue3d.js`, réutilisable ; `page.js` pour le banc). De face : le diagramme ; de dessus : le film. **Le disque qui descend** porte le méandre à
