@@ -493,8 +493,10 @@ let dessin l ~reduction e s =
    le haut, avant aplatissement). Les autres pieds restent sur les demi-droites de l'axe. Sans [deplace], le dessin est celui de
    [dessin] (des sommets alignés ne changent pas la carte). Les arcs sont les images des demi-cercles entre les antécédents des pieds,
    qui sont ceux des sommets ; les descentes, les géodésiques du bas jusqu'au clou. [cache] : écarts de la carte précédente (départ
-   de Newton), par état, côté et nombre de sommets. *)
-let dessin_souple ?(deplace = fun _ _ z -> z) ?cache l ~reduction e s =
+   de Newton), par état, côté et nombre de sommets. [sommets_sur m] : les pieds du morceau m (1 : L–A, 2 : A–B, 3 : B–R) sont-ils des
+   sommets (par défaut, oui) ? Les autres restent des points de leur segment, à leur place sur la ligne brisée (chaque sommet de plus
+   coûte cher : la carte se calcule en un temps qui croît comme le cube du nombre de sommets). *)
+let dessin_souple ?(deplace = fun _ _ z -> z) ?(sommets_sur = fun _ -> true) ?cache l ~reduction e s =
   let v = ligne l e s in
   let aplati = aplati l ~reduction s and y_axe = l.y_axe in
   let ecran en_haut (zs : Complex.t array) =
@@ -503,9 +505,9 @@ let dessin_souple ?(deplace = fun _ _ z -> z) ?cache l ~reduction e s =
   let lacets = l.etats.(e).Tresses.lacets in
   let pieds = Array.of_list (List.map (fun lacet -> Array.map (fun x -> pied l e x s v) lacet) lacets) in
   let du_bloc = ref [] in
-  Array.iteri (fun li pl -> Array.iteri (fun j p -> if p.morceau >= 1 && p.morceau <= 3 then du_bloc := (p.morceau, p.longueur, li, j) :: !du_bloc) pl) pieds;
+  Array.iteri (fun li pl -> Array.iteri (fun j p -> if p.morceau >= 1 && p.morceau <= 3 && sommets_sur p.morceau then du_bloc := (p.morceau, p.longueur, li, j) :: !du_bloc) pl) pieds;
   let tries = List.sort compare !du_bloc in
-  let sommets = ref [ v.(0) ] and nb = ref 1 and indice = Hashtbl.create 16 in
+  let sommets = ref [ v.(0) ] and nb = ref 1 and indice = Hashtbl.create 16 and indice_v = Array.make 4 0 in
   for m = 1 to 3 do
     List.iter
       (fun (mm, _, li, j) ->
@@ -516,6 +518,7 @@ let dessin_souple ?(deplace = fun _ _ z -> z) ?cache l ~reduction e s =
         end)
       tries;
     sommets := v.(m) :: !sommets;
+    indice_v.(m) <- !nb;
     incr nb
   done;
   let sommets = Array.of_list (List.rev !sommets) in
@@ -536,7 +539,11 @@ let dessin_souple ?(deplace = fun _ _ z -> z) ?cache l ~reduction e s =
   let antecedent_pied (c : carte) li j =
     match Hashtbl.find_opt indice (li, j) with
     | Some k -> c.w.(k)
-    | None -> let p = pieds.(li).(j) in antecedent_bord c (if p.morceau = 0 then 0 else m) p.longueur
+    | None ->
+        (* un pied qui n'est pas un sommet : sur une demi-droite (morceaux 0 et 4), ou sur un morceau du bloc resté d'un seul segment, qui
+           finit au sommet indice_v.(morceau) *)
+        let p = pieds.(li).(j) in
+        antecedent_bord c (if p.morceau = 0 then 0 else if p.morceau = 4 then m else indice_v.(p.morceau)) p.longueur
   in
   let zc = c l.clou.x ((l.clou.y -. y_axe) /. aplati) in
   let wc = antecedent bas zc in

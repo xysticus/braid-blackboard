@@ -6,7 +6,7 @@
    devient un point de l'état k + 1 non réduit (il glisse ou il tourne), où naissent aussi des points sur les arcs qui entrent dans
    le bloc ou en sortent ; la réduction annule des paires de points. Un pied qui garde une place dans l'état k + 1 et son image se
    rejoignent à mi-chemin ; un pied qui s'annule avec un autre pied de l'état k s'en approche ; un pied qui s'annule avec un pied
-   né, ou un pied né qui reste, va vers le point de rencontre de son père. *)
+   né, ou un pied né qui reste, va vers le point de rencontre de son père. Les pieds du segment A–B ne bougent pas (voir [lignes]). *)
 
 
 type t = {
@@ -65,12 +65,15 @@ let lignes p ?cache ?(rencontre = 0.85) (l : Conforme.lettre) s poids =
     | Tresses.Ne (pere, _) -> milieu (cible_ancien li pere) (defaut 1 li r) 0.1
   in
   let lisse u = u *. u *. (3. -. (2. *. u)) in
+  (* les pieds de A–B (l'état k) et de B–A (l'état k + 1) ne bougent pas : un pied qui tourne garde sa place sur le segment (à la fraction
+     t de A vers B, il est à la fraction 1 − t de B vers A, au même endroit) ; ils restent des points du segment, pas des sommets *)
+  let sommets_sur m = m <> 2 in
   (* les pieds font la part [rencontre] (85 %) du chemin vers leur point de rencontre : tout à fait, deux pieds se confondraient et la ligne
      dégénérerait ; si la carte échoue quand même (ligne qui se recoupe), on recule de 30 %, cinq fois au plus *)
   let rec essaie a fois =
     try
-      if poids < 0.5 then Conforme.dessin_souple ?cache ~deplace:(fun li j z -> milieu z (cible_ancien li j) a) l ~reduction:1. 0 s
-      else Conforme.dessin_souple ?cache ~deplace:(fun li r z -> milieu z (cible_nouveau li r) a) l ~reduction:1. 1 s
+      if poids < 0.5 then Conforme.dessin_souple ?cache ~sommets_sur ~deplace:(fun li j z -> milieu z (cible_ancien li j) a) l ~reduction:1. 0 s
+      else Conforme.dessin_souple ?cache ~sommets_sur ~deplace:(fun li r z -> milieu z (cible_nouveau li r) a) l ~reduction:1. 1 s
     with e -> if fois = 0 then raise e else essaie (0.7 *. a) (fois - 1)
   in
   essaie (rencontre *. lisse (if poids < 0.5 then poids /. 0.5 else (1. -. poids) /. 0.5)) 5

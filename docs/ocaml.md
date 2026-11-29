@@ -82,10 +82,11 @@ aucun changement quand Newton converge (les tests contre le Python passent).
 
 **Le raccord souple (2026-11-29, banc d'essai, tag `banc-souple`).** Une variante du raccord du film conforme, sans triangulation
 (`Film_conforme.film ~souple`, mode `conforme_souple`). `Conforme.dessin_souple` dessine un état sur une ligne brisée à chaque pied : les pieds
-des trois morceaux du bloc (L–A, A–B, B–R) deviennent des sommets de la carte de Schwarz–Christoffel, et leurs antécédents sont ceux des
-sommets ; `~deplace` donne la place de chaque pied (sans lui, le dessin est celui de `dessin` à 0,002 px près). `lib/raccord_souple.ml` fait
+des morceaux du bloc choisis par `~sommets_sur` deviennent des sommets de la carte de Schwarz–Christoffel, et leurs antécédents sont ceux des
+sommets (le raccord n'y met que les pieds de L–A et de B–R : ceux de A–B ne bougent pas, et chaque sommet coûte, le temps de la carte croissant
+comme le cube de leur nombre) ; `~deplace` donne la place de chaque pied (sans lui, le dessin est celui de `dessin` à 0,002 px près). `lib/raccord_souple.ml` fait
 aller chaque pied vers son partenaire dans l'autre dessin (partenaires par `Tresses.agit_origines` et `Tresses.bigones`), aux 85 % du chemin ;
 on passe de l'état k à l'état k + 1 au milieu du raccord. `Conforme.cree ?jacobienne` garde la jacobienne de Newton d'un appel à l'autre et ne
 la recalcule que si l'erreur ne baisse plus de moitié (le temps du raccord souple est divisé par deux) ; sans l'option, `cree` est inchangé
 (les tests passent). Vérifié par `Film_conforme.film ~verifie` : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`, `4 3 -1 -1 2 -4 1` ;
-15 à 30 s par mot en natif, bien plus sous JS. Détail : `etude/lacets/README.md`.
+3 à 12 s par mot en natif, bien plus sous JS. Détail : `etude/lacets/README.md`.

@@ -173,16 +173,19 @@ worker avec `travail.js?v=<heure>` : il joue toujours les scripts du disque, pas
 
 Idée de l'utilisateur, case « souple » (ou `?souple`), mode `conforme_souple`. Avant et après le raccord, c'est le film conforme. Pendant le
 raccord, plus de triangulation : chacun des deux dessins (état k sur L–A–B–R, état k + 1 sur L–B–A–R) est calculé par la carte conforme sur une
-ligne qui se brise à chaque pied des trois morceaux du bloc (`Conforme.dessin_souple` : ces pieds deviennent des sommets de la ligne ; sans
-déplacement, le dessin est celui du film conforme à 0,002 px près). Chaque pied va vers son partenaire dans l'autre dessin, donné par l'action
+ligne qui se brise à chaque pied de L–A et de B–R (`Conforme.dessin_souple` : ces pieds deviennent des sommets de la ligne ; sans
+déplacement, le dessin est celui du film conforme à 0,002 px près). Les pieds de A–B ne bougent pas (un pied qui tourne garde sa place : à
+la fraction t de A vers B, il est à la fraction 1 − t de B vers A) et restent des points du segment : c'est autant de sommets en moins, et la
+carte se calcule en un temps qui croît comme le cube du nombre de sommets. Chaque pied va vers son partenaire dans l'autre dessin, donné par l'action
 de σ sur l'état (`Tresses.agit_origines`, `Tresses.bigones`) : un pied qui subsiste et son image se rejoignent à mi-chemin, un pied qui
 s'annule s'approche de son partenaire d'annulation, un pied né part de son père (`ocaml/lib/raccord_souple.ml`). Au milieu du raccord, on
 passe d'un dessin à l'autre. Les pieds ne font que 85 % du chemin (tout à fait, deux pieds se confondraient et la carte ne se calculerait
 plus) ; si la carte échoue, on recule de 30 %. `Conforme.cree ?jacobienne` réutilise la jacobienne de Newton d'une image à l'autre.
 
 Vérifié (mots relus, croisements, `Film_conforme.film ~verifie`) : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`,
-`4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images sur `1 -2 1 -2` : 95 px (71 px pour le film détendu). Lent : 15 à 30 s par
-mot en OCaml natif, 17 s dans le banc pour `1 -2 1 -2` (workers par lettre). Les repères du banc (points et tangentes sur les lignes de
+`4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images : 84 px sur `1 -2 1 -2` (71 px pour le film détendu), 122 px sur
+`4 3 -1 -1 2 -4 1` (134 px). Lent : en OCaml natif, 3 à 12 s par mot (8,5 s pour `1 -2 1 -2`, 12 s pour `4 3 -1 -1 2 -4 1` ; deux fois plus
+quand les pieds de A–B étaient aussi des sommets), quelques dixièmes de seconde pour le film détendu. Les repères du banc (points et tangentes sur les lignes de
 construction) restent ceux des segments droits.
 
 Essai abandonné le même jour : des arcs d'ellipse (demi-ellipses sur la corde, puis ellipses dont le trou contourné est un foyer) avec
