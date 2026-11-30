@@ -229,7 +229,7 @@ let film ?(images = 48) ?(fenetre = 0.5) ?(souple = false) ?(verifie = false) ?(
             (lignes, reduction)
           end
           else if souple && 0. < poids && poids < 1. then begin
-            match Raccord_souple.lignes (Lazy.force partenaires) ~cache:cache_souple l s poids with
+            match Raccord_souple.lignes (Lazy.force partenaires) ~cache:cache_souple ~valide:(fun ls -> nb_croisements ls l.clou = 0) l s poids with
             | lignes -> (lignes, 1.)
             | exception e ->
                 anomalies := { lettre = k; image = n; detail = "raccord souple : " ^ Printexc.to_string e } :: !anomalies;

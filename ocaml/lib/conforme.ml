@@ -177,15 +177,27 @@ let cree ?ecarts ?jacobienne sommets =
      l'erreur baisse d'au moins moitié à chaque pas ; recalculée sinon. Sans elle, Newton recalcule la jacobienne à chaque pas. *)
   let n = Array.length !x in
   let gardee = match jacobienne with Some r -> (match !r with Some j when Array.length j = n -> Some j | _ -> None) | None -> None in
-  let jac_courante = ref gardee and precedente = ref infinity in
+  let jac_courante = ref gardee and precedente = ref infinity and repris = ref false in
+  let depart = Array.copy !x in
   let rec newton iteration =
     if iteration = 80 then raise (Pas_de_convergence "Schwarz–Christoffel : les antécédents des sommets ne convergent pas");
     let f = ecart_relatif !x in
-    let erreur = Array.fold_left (fun a v -> Float.max a (Float.abs v)) 0. f in
-    if erreur >= 1e-11 then begin
+    let erreur = Array.fold_left (fun a v -> if Float.is_nan v then Float.nan else Float.max a (Float.abs v)) 0. f in
+    if not (Float.is_finite erreur) then begin
+      (* un pas a donné des nombres non finis (une jacobienne gardée trop loin de la ligne actuelle) : on repart des écarts de départ,
+         avec les longueurs des segments et une jacobienne neuve ; une seconde fois, on abandonne (sans ce test, NaN passait pour une
+         convergence : NaN >= 1e-11 est faux) *)
+      if !repris then raise (Pas_de_convergence "Schwarz–Christoffel : des nombres non finis");
+      repris := true;
+      x := (if jacobienne = None then depart else Array.map log longueurs);
+      jac_courante := None;
+      precedente := infinity;
+      newton (iteration + 1)
+    end
+    else if erreur >= 1e-11 then begin
       let jac =
         match (jacobienne, !jac_courante) with
-        | Some _, Some j when erreur < 0.5 *. !precedente -> j
+        | Some _, Some j when erreur < 0.5 *. !precedente && not !repris -> j
         | _ -> let j = calcule_jac f in jac_courante := Some j; j
       in
       precedente := erreur;
@@ -535,7 +547,20 @@ let dessin_souple ?(deplace = fun _ _ z -> z) ?(sommets_sur = fun _ -> true) ?ca
   in
   let haut = carte true sommets and bas = carte false (Array.map Complex.conj sommets) in
   (* antécédent et place d'un pied, dans la carte du haut ou du bas *)
-  let place li j = match Hashtbl.find_opt indice (li, j) with Some k -> sommets.(k) | None -> pieds.(li).(j).position in
+  (* un pied du bloc qui n'est pas un sommet glisse sur son segment : [deplace] donne un point, ramené sur le segment *)
+  let sur_segment li j =
+    let p = pieds.(li).(j) in
+    if p.morceau < 1 || p.morceau > 3 then (p.position, p.longueur)
+    else
+      let a = v.(p.morceau - 1) and b = v.(p.morceau) in
+      let d = Complex.sub b a in
+      let lg = module_c d in
+      let u = Complex.div d { re = lg; im = 0. } in
+      let z = Complex.sub (deplace li j p.position) a in
+      let t = Float.min (lg *. 0.999) (Float.max (lg *. 0.001) ((z.re *. u.re) +. (z.im *. u.im))) in
+      (Complex.add a (Complex.mul u { re = t; im = 0. }), t)
+  in
+  let place li j = match Hashtbl.find_opt indice (li, j) with Some k -> sommets.(k) | None -> fst (sur_segment li j) in
   let antecedent_pied (c : carte) li j =
     match Hashtbl.find_opt indice (li, j) with
     | Some k -> c.w.(k)
@@ -543,7 +568,7 @@ let dessin_souple ?(deplace = fun _ _ z -> z) ?(sommets_sur = fun _ -> true) ?ca
         (* un pied qui n'est pas un sommet : sur une demi-droite (morceaux 0 et 4), ou sur un morceau du bloc resté d'un seul segment, qui
            finit au sommet indice_v.(morceau) *)
         let p = pieds.(li).(j) in
-        antecedent_bord c (if p.morceau = 0 then 0 else if p.morceau = 4 then m else indice_v.(p.morceau)) p.longueur
+        antecedent_bord c (if p.morceau = 0 then 0 else if p.morceau = 4 then m else indice_v.(p.morceau)) (snd (sur_segment li j))
   in
   let zc = c l.clou.x ((l.clou.y -. y_axe) /. aplati) in
   let wc = antecedent bas zc in

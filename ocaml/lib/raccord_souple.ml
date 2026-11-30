@@ -15,6 +15,8 @@ type t = {
   origines : Tresses.origine array array;
   rangs : int array array;  (** point non réduit → rang dans l'état réduit, -1 s'il s'annule *)
   partenaires : int array array;  (** point non réduit → celui avec lequel il s'annule, -1 sinon *)
+  places : (int * float) array array;
+      (** point non réduit → (morceau du bloc, 1 à 3, ou 0 hors du bloc ; fraction régulière sur son segment) : les places réservées *)
 }
 
 let partenaires (l : Conforme.lettre) sigma =
@@ -40,14 +42,48 @@ let partenaires (l : Conforme.lettre) sigma =
         t)
       rangs
   in
-  { vers_nouveau; vers_brut; origines; rangs; partenaires }
+  (* Les places réservées : sur chaque segment du bloc, les points de l'état k + 1 non réduit qui paraissent dans l'un des deux dessins
+     (ceux qui restent, ceux qui vont disparaître, ceux qui vont naître ; pas ceux qui naissent et disparaissent aussitôt), régulièrement
+     répartis dans l'ordre de l'axe. Fraction comptée depuis le bout gauche du segment dans l'état k + 1 (L, B, A). *)
+  let i = sigma.Tresses.indice in
+  let par_segment = Hashtbl.create 8 in
+  List.iteri
+    (fun li lacet ->
+      Array.iteri
+        (fun jp x ->
+          let paraît = match origines.(li).(jp) with Tresses.Ne _ -> rangs.(li).(jp) >= 0 | _ -> true in
+          let q = Tresses.intervalle x brut.trous in
+          if paraît && i - 1 <= q && q <= i + 1 then Hashtbl.replace par_segment q ((x, li, jp) :: (try Hashtbl.find par_segment q with Not_found -> [])))
+        lacet)
+    brut.lacets;
+  let places = Array.map (fun o -> Array.make (Array.length o) (0, 0.)) origines in
+  Hashtbl.iter
+    (fun q liste ->
+      let tries = List.sort compare liste and n = List.length liste in
+      List.iteri (fun r (_, li, jp) -> places.(li).(jp) <- (q - i + 2, float (r + 1) /. float (n + 1))) tries)
+    par_segment;
+  { vers_nouveau; vers_brut; origines; rangs; partenaires; places }
 
 let milieu (a : Complex.t) (b : Complex.t) f = Complex.add a (Complex.mul { re = f; im = 0. } (Complex.sub b a))
 
 (* Les lacets du raccord au temps s (poids : la part du raccord, de 0 à 1). *)
-let lignes p ?cache ?(rencontre = 0.85) (l : Conforme.lettre) s poids =
+let lignes p ?cache ?(rencontre = 0.85) ?(valide = fun _ -> true) (l : Conforme.lettre) s poids =
   let v0 = Conforme.ligne l 0 s and v1 = Conforme.ligne l 1 s in
-  let defaut e li j = (Conforme.pied l e (List.nth l.etats.(e).lacets li).(j) s (if e = 0 then v0 else v1)).position in
+  let defaut_brut e li j = (Conforme.pied l e (List.nth l.etats.(e).lacets li).(j) s (if e = 0 then v0 else v1)).position in
+  (* la place réservée d'un point non réduit jp, sur la ligne de l'état e (dans l'état k, le segment A–B est parcouru de A vers B :
+     la fraction s'y lit depuis B, le bout gauche dans l'état k + 1) ; None hors du bloc *)
+  let reservee e li jp =
+    match p.places.(li).(jp) with
+    | 0, _ -> None
+    | m, f ->
+        let v = if e = 0 then v0 else v1 in
+        let f = if e = 0 && m = 2 then 1. -. f else f in
+        Some (milieu v.(m - 1) v.(m) f)
+  in
+  let defaut e li j =
+    let jp = if e = 0 then p.vers_nouveau.(li).(j) else p.vers_brut.(li).(j) in
+    match reservee e li jp with Some z -> z | None -> defaut_brut e li j
+  in
   (* le point de rencontre d'un pied de l'état k *)
   let rec cible_ancien li j =
     let jp = p.vers_nouveau.(li).(j) in
@@ -70,10 +106,23 @@ let lignes p ?cache ?(rencontre = 0.85) (l : Conforme.lettre) s poids =
   let sommets_sur m = m <> 2 in
   (* les pieds font la part [rencontre] (85 %) du chemin vers leur point de rencontre : tout à fait, deux pieds se confondraient et la ligne
      dégénérerait ; si la carte échoue quand même (ligne qui se recoupe), on recule de 30 %, cinq fois au plus *)
-  let rec essaie a fois =
-    try
-      if poids < 0.5 then Conforme.dessin_souple ?cache ~sommets_sur ~deplace:(fun li j z -> milieu z (cible_ancien li j) a) l ~reduction:1. 0 s
-      else Conforme.dessin_souple ?cache ~sommets_sur ~deplace:(fun li r z -> milieu z (cible_nouveau li r) a) l ~reduction:1. 1 s
-    with e -> if fois = 0 then raise e else essaie (0.7 *. a) (fois - 1)
+  (* [valide] (le film : aucun croisement entre lacets) : un dessin refusé est refait avec des pieds moins loin de la ligne *)
+  let dessine depart a =
+    if depart then Conforme.dessin_souple ?cache ~sommets_sur ~deplace:(fun li j z -> milieu z (cible_ancien li j) a) l ~reduction:1. 0 s
+    else Conforme.dessin_souple ?cache ~sommets_sur ~deplace:(fun li r z -> milieu z (cible_nouveau li r) a) l ~reduction:1. 1 s
   in
-  essaie (rencontre *. lisse (if poids < 0.5 then poids /. 0.5 else (1. -. poids) /. 0.5)) 5
+  let rec essaie depart a fois =
+    match dessine depart a with
+    | lignes when fois = 0 || valide lignes -> lignes
+    | _ -> essaie depart (0.7 *. a) (fois - 1)
+    | exception e -> if fois = 0 then raise e else essaie depart (0.7 *. a) (fois - 1)
+  in
+  let depart = poids < 0.5 in
+  let a = rencontre *. lisse (if depart then poids /. 0.5 else (1. -. poids) /. 0.5) in
+  match essaie depart a 5 with
+  | lignes when valide lignes -> lignes
+  | lignes ->
+      (* aucun dessin propre de ce côté (près du passage, le dessin d'arrivée peut se croiser quelle que soit la place des pieds) : on
+         essaie l'autre dessin au même instant, et on le garde s'il est propre *)
+      (match essaie (not depart) a 5 with autre when valide autre -> autre | _ -> lignes | exception _ -> lignes)
+  | exception e -> (match essaie (not depart) a 5 with autre when valide autre -> autre | _ -> raise e | exception _ -> raise e)

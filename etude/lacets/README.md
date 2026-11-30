@@ -179,12 +179,19 @@ la fraction t de A vers B, il est à la fraction 1 − t de B vers A) et restent
 carte se calcule en un temps qui croît comme le cube du nombre de sommets. Chaque pied va vers son partenaire dans l'autre dessin, donné par l'action
 de σ sur l'état (`Tresses.agit_origines`, `Tresses.bigones`) : un pied qui subsiste et son image se rejoignent à mi-chemin, un pied qui
 s'annule s'approche de son partenaire d'annulation, un pied né part de son père (`ocaml/lib/raccord_souple.ml`). Au milieu du raccord, on
-passe d'un dessin à l'autre. Les pieds ne font que 85 % du chemin (tout à fait, deux pieds se confondraient et la carte ne se calculerait
+passe d'un dessin à l'autre. **Places réservées** (2026-11-30, demande de l'utilisateur : que les pieds ne restent pas tassés autour de la
+verticale et anticipent les nouveaux) : sur chaque segment du bloc, les points de l'état k + 1 non réduit qui paraissent dans l'un des deux
+dessins (ceux qui restent, qui vont disparaître ou naître) sont régulièrement répartis, et chaque pied vise sa place ; les pieds de A–B y
+glissent le long du segment. **Garde-fous** (2026-11-30, après un défaut vu par l'utilisateur sur `1 -2 1 -2 1 -2 3 -1 2`, image 265 : les trous
+sortaient des lacets) : Newton repart de zéro quand son erreur n'est pas un nombre fini (un NaN passait pour une convergence, la carte était
+fausse et le film retombait sur le dessin figé du début du raccord) ; une image du raccord qui a des croisements est refaite avec les pieds 30 %
+plus près de la ligne, et, si elle se croise encore, on prend l'autre dessin au même instant s'il est propre. Sur ce mot, la ligne monte
+jusqu'à 71 sommets : 1 à 3 minutes par lettre chargée. Les pieds ne font que 85 % du chemin (tout à fait, deux pieds se confondraient et la carte ne se calculerait
 plus) ; si la carte échoue, on recule de 30 %. `Conforme.cree ?jacobienne` réutilise la jacobienne de Newton d'une image à l'autre.
 
 Vérifié (mots relus, croisements, `Film_conforme.film ~verifie`) : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`,
-`4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images : 84 px sur `1 -2 1 -2` (71 px pour le film détendu), 122 px sur
-`4 3 -1 -1 2 -4 1` (134 px). Lent : en OCaml natif, 3 à 12 s par mot (8,5 s pour `1 -2 1 -2`, 12 s pour `4 3 -1 -1 2 -4 1` ; deux fois plus
+`4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images : 77 px sur `1 -2 1 -2` (71 px pour le film détendu), 110 px sur
+`4 3 -1 -1 2 -4 1` (134 px), 37 px sur `2 3 1 4 3 2` (avec les places réservées ; 84 et 122 px avant). Lent : en OCaml natif, 3 à 12 s par mot (8,5 s pour `1 -2 1 -2`, 12 s pour `4 3 -1 -1 2 -4 1` ; deux fois plus
 quand les pieds de A–B étaient aussi des sommets), quelques dixièmes de seconde pour le film détendu. Les repères du banc (points et tangentes sur les lignes de
 construction) restent ceux des segments droits.
 
