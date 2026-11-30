@@ -10,6 +10,12 @@ header, main, footer { max-width: 1700px; }
   background: var(--carte); color: var(--encre); }
 #position { font-variant-numeric: tabular-nums; color: var(--encre); }
 .options { flex-wrap: wrap; gap: 16px; }
+.groupes { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; padding: 4px 12px 8px; border: 1px solid var(--trait, #d8d4c8); border-radius: 8px; }
+.groupe legend { padding: 0 4px; font-size: 0.85em; color: var(--encre); opacity: 0.75; }
+.groupe .sous-groupe { font-size: 0.85em; opacity: 0.75; }
+.groupe label.indisponible { opacity: 0.4; }
+#etat-calcul .chrono { margin-right: 12px; font-variant-numeric: tabular-nums; }
 .options select { font: inherit; padding: 1px 4px; border-radius: 6px; border: 1.5px solid var(--trait); background: var(--carte); color: var(--encre); }
 [hidden] { display: none !important; }
 

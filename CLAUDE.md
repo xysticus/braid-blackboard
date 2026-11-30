@@ -69,7 +69,7 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   seulement quand l'utilisateur le demande.
   Vitesse du film des lacets (2026-11-30) : la détente fait 73 à 88 % du temps ; essais abandonnés (détente à pas doublés, −26 % seulement ;
   WebAssembly par `wasm_of_ocaml`, aucun gain dans Firefox) : `docs/page_web.md`.
-- `etude/lacets/` : **banc d'essai** (document de travail, non déployé) du film des lacets : une page, un film en 1600 × 1600, lecteur pas à pas, lignes de construction et tangentes
+- `etude/lacets/` : **banc d'essai** (pas sur GitHub Pages ; copié à la main sur un serveur personnel) des films de l'ardoise, surtout : une page, un film en 1600 × 1600, lecteur pas à pas, lignes de construction et tangentes
   des arcs (`etude/lacets/README.md`). Il réutilise `web/travail.js` et `web/ardoise_lib.js` sans les modifier. Essais en
   Python : `essai_lissage.py` (la détente, retenue), `essai_regions.py` (raccord par régions, écarté). Essai OCaml « pur » (2026-11-23, case du banc, mode `conforme_pur`,
   `Conforme.dessin_pur`) : la projection conforme seule, pieds sur les lignes de construction, arcs de cercle sans souci des tangentes ni

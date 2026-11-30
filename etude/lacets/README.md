@@ -1,6 +1,13 @@
 # Banc d'essai du film des lacets
 
-Document de travail, **non déployé** (ni GitHub Pages, ni serveur personnel : le workflow et `web/deploie.sh` ne copient que des fichiers de `web/`).
+Le banc d'essai des films de l'ardoise. Pas sur GitHub Pages (le workflow et `web/deploie.sh` ne copient que des fichiers de `web/`) ; copié à la main
+sur un serveur personnel depuis le 2026-11-30 (une copie à plat, à refaire après chaque modification).
+
+**Les options (2026-11-30)** : en quatre groupes. *Dessin* (construction, points, fantômes, tangentes), disponible dans tous les films ;
+*Détente* (détendu, locale) ; *Raccord des lacets conformes* (maillage, projection, régions, et les essais, un à la fois : souple, satellites,
+sans maillage, arcs libres, pur) ; *Essai « pur »* (transformation, marqueurs, plein, pointillé), montré seulement avec lui. Une case qui ne
+joue pas dans le film ou avec les autres choix est grisée, et son titre dit pourquoi (`indisponible` dans `etude.js`). Lecture jusqu'à
+50 images par seconde ; la durée du calcul du film s'affiche à la fin (« calculé en … »).
 
 Une page, `index.html`, avec les mêmes tresses d'essai que la page publique et un seul film, celui des lacets (mode « conforme »), en 1600 × 1600 :
 

@@ -514,8 +514,8 @@ function brancheCommandes() {
   $('c-tangentes').onchange = (e) => { etat.tangentes = e.target.checked; redessine(); };
   $('c-points').onchange = (e) => { etat.points = e.target.checked; redessine(); };
   $('c-maillage').onchange = (e) => { etat.maillage = e.target.checked; redessine(); };
-  $('c-etude').onchange = (e) => { etat.etude = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // le journal et les plans w : recalcule le film
-  $('c-sans-maillage').onchange = (e) => { etat.sansMaillage = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : les arcs ne sont plus retenus par les arêtes du maillage
+  $('c-etude').onchange = (e) => { etat.etude = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // le journal et les plans w : recalcule le film
+  $('c-sans-maillage').onchange = (e) => { etat.sansMaillage = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : les arcs ne sont plus retenus par les arêtes du maillage
   const relanceOrdre = () => { $('graine').disabled = etat.ordre === 'naturel'; etat.reprise = null; lance(etat.mot); };
   $('ordre-mode').onchange = (e) => { etat.ordre = e.target.value; relanceOrdre(); };
   $('graine').onchange = (e) => { etat.graine = Math.max(0, Math.floor(Number(e.target.value)) || 0); relanceOrdre(); };
@@ -534,12 +534,12 @@ function brancheCommandes() {
     if (etat.pur) ['tangentes', 'points', 'fantomes'].forEach((n) => { etat[n] = false; $('c-' + n).checked = false; });   // sans objet pour de simples arcs de cercle ; on peut les recocher
     metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot);
   };   // essai : la projection conforme seule
-  $('c-souple').onchange = (e) => { etat.souple = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : raccord souple (Raccord_souple)
-  $('c-satellites').onchange = (e) => { etat.satellites = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : 8 sommets de plus autour de chacun des deux trous qui tournent
+  $('c-souple').onchange = (e) => { etat.souple = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : raccord souple (Raccord_souple)
+  $('c-satellites').onchange = (e) => { etat.satellites = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : 8 sommets de plus autour de chacun des deux trous qui tournent
   $('film').onchange = (e) => { etat.film = e.target.value; etat.reprise = null; if (etat.precalcule) { $('c-' + etat.precalcule).checked = false; etat.precalcule = null; } metsAJourOptions(); lance(etat.mot); };   // lacets conformes ou triangulation
-  $('c-detendu').onchange = (e) => { etat.detendu = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };
-  $('c-locale').onchange = (e) => { etat.locale = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
-  $('c-libre').onchange = (e) => { etat.libre = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // recalcule le film, et revient à la même image
+  $('c-detendu').onchange = (e) => { etat.detendu = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };
+  $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
+  $('c-libre').onchange = (e) => { etat.libre = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // recalcule le film, et revient à la même image
   PRECALCULES.forEach((sorte) => {   // les films précalculés : une seule case à la fois
     $('c-' + sorte).onchange = (e) => {
       PRECALCULES.forEach((autre) => { if (autre !== sorte) $('c-' + autre).checked = false; });
@@ -573,33 +573,53 @@ function efface() {
 const PRECALCULES = ['regions'];
 const fichierPrecalcule = (mot, sorte) => sorte + '/' + mot.join('_') + '.json';
 
-// Les cases qui n'ont de sens que pour les lacets conformes (essais du raccord, projection, fantômes des lignes estompées, maillage
-// du raccord) : grisées quand le film affiché est la triangulation ou le diagramme de courbes.
-const SEULEMENT_CONFORME = ['c-locale', 'c-pur', 'c-morph', 'c-marqueurs', 'c-plein', 'c-pointille', 'c-maillage', 'c-sans-maillage', 'c-satellites', 'c-souple', 'c-etude', 'c-libre', 'c-fantomes'];
+// Les cases d'options et ce qui les rend disponibles. Le groupe « Dessin » (construction, points, fantômes, tangentes) l'est dans tous les
+// films. Les autres dépendent du film et des autres choix : la détente, des films qui en ont une ; les essais du raccord des lacets conformes
+// s'excluent (un seul compte, voir calcule) ; « locale » demande « détendu » ; le groupe de l'essai « pur » ne se montre qu'avec lui.
+const CASES_OPTIONS = ['c-construction', 'c-points', 'c-fantomes', 'c-tangentes', 'c-detendu', 'c-locale', 'c-maillage', 'c-etude', 'c-regions',
+  'c-souple', 'c-satellites', 'c-sans-maillage', 'c-libre', 'c-pur', 'c-morph', 'c-marqueurs', 'c-plein', 'c-pointille'];
+const ESSAIS = { 'c-souple': 'souple', 'c-satellites': 'satellites', 'c-sans-maillage': 'sans maillage', 'c-libre': 'arcs libres', 'c-pur': 'pur' };
+const FILMS_DETENDUS = ['conforme', 'triangulation', 'diagramme'];
 
-// Les cases qui ne jouent pas dans l'essai « pur » (pas de maillage, de raccord ni de détente) ; et celles qui ne jouent que dans l'essai « pur ».
-const HORS_PUR = ['c-maillage', 'c-sans-maillage', 'c-satellites', 'c-souple', 'c-etude', 'c-libre'];
-const SEULEMENT_PUR = ['c-plein', 'c-pointille', 'c-morph', 'c-marqueurs'];
+// L'essai du raccord en cours (le premier dans l'ordre où calcule choisit le mode), ou null.
+function essaiEnCours() {
+  if (etat.film !== 'conforme') return null;
+  return etat.pur ? 'pur' : etat.souple ? 'souple' : etat.sansMaillage ? 'sans maillage' : etat.satellites ? 'satellites' : etat.libre ? 'arcs libres' : null;
+}
+
+// Pourquoi la case [id] ne joue pas dans l'état présent ('' : elle joue).
+function indisponible(id) {
+  const conf = etat.film === 'conforme', essai = essaiEnCours();
+  if (['c-construction', 'c-points', 'c-fantomes', 'c-tangentes'].includes(id)) return '';
+  if (id === 'c-detendu') {
+    if (!FILMS_DETENDUS.includes(etat.film)) return 'pas de détente dans ce film';
+    return essai && essai !== 'pur' ? `ne joue pas avec l'essai « ${essai} »` : '';
+  }
+  if (!conf) return 'lacets conformes seulement';
+  if (id === 'c-locale') {
+    if (essai) return `ne joue pas avec l'essai « ${essai} »`;
+    return etat.detendu ? '' : 'avec « détendu » seulement';
+  }
+  if (id === 'c-maillage') return etat.pur ? 'pas de maillage dans l\'essai « pur »' : etat.souple ? 'pas de maillage dans le raccord souple' : '';
+  if (id === 'c-etude') return etat.pur ? 'ne joue pas dans l\'essai « pur »' : '';
+  if (id === 'c-regions') return etat.pur ? 'ne joue pas dans l\'essai « pur »' : '';
+  if (id in ESSAIS) return essai && essai !== ESSAIS[id] ? `un seul essai à la fois (« ${essai} » est coché)` : '';
+  return etat.pur ? '' : 'seulement avec l\'essai « pur »';   // transformation, marqueurs, plein, pointillé
+}
 
 function metsAJourOptions() {
   $('reglages-retractation').hidden = etat.film !== 'retractation';
-  const tri = etat.film !== 'conforme';
-  const pur = !tri && etat.pur;
-  const grise = (id, raison) => {
-    const l = $(id).closest('label');
+  CASES_OPTIONS.forEach((id) => {
+    if (id === 'c-regions') return;
+    const raison = indisponible(id), l = $(id).closest('label');
     $(id).disabled = !!raison;
-    l.title = raison || l.dataset.titre || '';
-    l.style.opacity = raison ? '0.45' : '';
-  };
-  SEULEMENT_CONFORME.forEach((id) => grise(id, tri ? 'pas pour ce film (lacets conformes seulement)' : ''));
-  HORS_PUR.forEach((id) => {
-    if (tri && id === 'c-detendu') return;   // la détente s'applique aussi à la triangulation et au diagramme
-    if (tri && !SEULEMENT_CONFORME.includes(id)) return;
-    if (pur) grise(id, 'ne joue pas dans l\'essai « pur »');
-    else if (!tri) grise(id, '');
+    l.title = raison ? 'indisponible : ' + raison : l.dataset.titre || '';
+    l.classList.toggle('indisponible', !!raison);
   });
-  if (!tri) SEULEMENT_PUR.forEach((id) => grise(id, pur ? '' : 'seulement avec l\'essai « pur »'));
-  if (tri || pur) PRECALCULES.forEach((sorte) => { $('c-' + sorte).disabled = true; });
+  $('groupe-pur').hidden = !!indisponible('c-morph');
+  const r = indisponible('c-regions');
+  $('c-regions').closest('label').classList.toggle('indisponible', !!r);
+  if (r) PRECALCULES.forEach((sorte) => { $('c-' + sorte).disabled = true; });
   else verifiePrecalcules(etat.mot);
 }
 
@@ -613,11 +633,16 @@ function verifiePrecalcules(mot) {
   });
 }
 
-function termine(message) {
+// La durée d'un calcul, en secondes ou en minutes et secondes.
+const duree = (s) => (s < 60 ? `${s.toFixed(1).replace('.', ',')} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`);
+
+// [secondes] : la durée du calcul du film (absente pour les films précalculés).
+function termine(message, secondes) {
   etat.total = etat.images.length;
   etat.vue = calculeVue(etat.images);
   // un message de succès (« les méandres sont égaux ») n'est pas un avertissement : pas d'orange
-  $('etat-calcul').innerHTML = message ? `<span class="${/les méandres sont égaux/.test(message) ? 'ok' : 'attention'}">${message}</span>` : '';
+  const temps = secondes !== undefined ? `<span class="chrono">calculé en ${duree(secondes)}</span>` : '';
+  $('etat-calcul').innerHTML = temps + (message ? `<span class="${/les méandres sont égaux/.test(message) ? 'ok' : 'attention'}">${message}</span>` : '');
   $('curseur').max = String(etat.total - 1);
   $('numero').max = String(etat.total);
   $('commandes').hidden = false;
@@ -1140,6 +1165,7 @@ function lance(mot) {
 
 function calcule(mot) {
   $('etat-calcul').innerHTML = '<progress max="1" value="0"></progress><span>calcul…</span>';
+  const t0 = performance.now();   // le chronomètre du calcul du film
   let w;
   // ?v= : toujours la version du disque (le banc change souvent), pas celle du cache du navigateur
   try { w = new Worker('../../web/travail.js?v=' + Date.now()); } catch (e) {
@@ -1154,11 +1180,11 @@ function calcule(mot) {
       etat.images.push(d.image);
       etat.total = d.total;
       const barre = $('etat-calcul').querySelector('progress');
-      if (barre) { barre.value = (d.k + 1) / d.total; $('etat-calcul').querySelector('span').textContent = `calcul : ${Math.round(100 * (d.k + 1) / d.total)} %`; }
+      if (barre) { barre.value = (d.k + 1) / d.total; $('etat-calcul').querySelector('span').textContent = `calcul : ${Math.round(100 * (d.k + 1) / d.total)} % (${duree((performance.now() - t0) / 1000)})`; }
       if (d.k === 0) { etat.vue = null; dessine(0); }
     } else if (d.type === 'fini') {
       if (d.erreur || etat.images.length < 2) { $('etat-calcul').innerHTML = `<span class="ko">${d.message || 'film indisponible'}</span>`; return; }
-      termine(d.message);
+      termine(d.message, (performance.now() - t0) / 1000);
     }
   };
   if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation') ? etat.film : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
@@ -1213,7 +1239,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (new URLSearchParams(location.search).has('curseurs')) { etat.film = 'curseurs'; $('film').value = 'curseurs'; }   // ?curseurs : on fait coulisser les trous soi-même
   if (new URLSearchParams(location.search).has('locale')) { etat.locale = true; $('c-locale').checked = true; }   // ?locale : la détente locale
   if (new URLSearchParams(location.search).has('nondetendu')) { etat.detendu = false; $('c-detendu').checked = false; }   // ?nondetendu : le film à maillage seul (captures)
-  SEULEMENT_CONFORME.concat(HORS_PUR, SEULEMENT_PUR).forEach((id) => { const l = $(id).closest('label'); l.dataset.titre = l.title || ''; });   // le titre d'origine, rendu quand on revient aux lacets conformes
+  CASES_OPTIONS.forEach((id) => { const l = $(id).closest('label'); l.dataset.titre = l.title || ''; });   // le titre d'origine, rendu quand la case redevient disponible
   metsAJourOptions();
   brancheCommandes();
   let minuterie = null;

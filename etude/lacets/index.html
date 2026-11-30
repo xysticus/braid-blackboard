@@ -13,7 +13,7 @@
 <body>
 <header>
   <h1>Lacets : banc d'essai</h1>
-  <p class="sous-titre">Document de travail (non publié) : le film des lacets image par image, avec les lignes de construction et les tangentes des arcs.</p>
+  <p class="sous-titre">Le banc d'essai des films de l'ardoise : les lacets image par image, avec les lignes de construction et les tangentes des arcs, et les essais en cours.</p>
 </header>
 
 <main class="etude">
@@ -58,27 +58,42 @@
     <div class="etat options">
       <label title="le film étudié : les lacets conformes (vue 2 de la page), les lacets sur la triangulation mobile (vue 3) ou le diagramme de courbes (vue 1) ; « détendu » s'applique aux deux, les autres cases d'essai aux lacets conformes seulement (recalcule le film)">film
         <select id="film"><option value="conforme" selected>lacets conformes</option><option value="triangulation">triangulation</option><option value="triangulation_envers">triangulation à l'envers (faire et défaire)</option><option value="triangulation_cordes">cordes sur chevilles (rétractation)</option><option value="triangulation_cordes_locale">cordes, tension locale (se referme derrière le trou)</option><option value="retractation">rétractation (on tire sur les lacets)</option><option value="curseurs">curseurs : je fais coulisser les trous moi-même</option><option value="libre">mouvement libre : je déplace les trous où je veux</option><option value="diagramme">diagramme de courbes</option></select></label>
-      <label><input type="checkbox" id="c-construction" checked> construction</label>
-      <label><input type="checkbox" id="c-tangentes" checked> tangentes</label>
-      <label><input type="checkbox" id="c-points" checked> points</label>
-      <label><input type="checkbox" id="c-fantomes" checked> fantômes</label>
-      <label title="les arêtes de la triangulation sur laquelle les lacets sont posés pendant le raccord (aucune hors du raccord : le dessin est alors conforme)"><input type="checkbox" id="c-maillage"> maillage</label>
-      <label title="essai : les pieds posés sur les arêtes du maillage (hors lignes de construction) sont retirés ; les arcs ne sont plus retenus que par les lignes de construction (recalcule le film)"><input type="checkbox" id="c-sans-maillage"> sans maillage</label>
-      <label title="essai : pendant le raccord, plus de triangulation : la ligne se plie à chaque pied et chaque pied va vers son partenaire dans l'autre dessin (recalcule le film, lent)"><input type="checkbox" id="c-souple"> souple</label>
-      <label title="essai : 8 sommets supplémentaires autour de chacun des deux trous qui tournent, pour que les lacets qui s'enroulent fassent des polygones à plus de côtés (recalcule le film)"><input type="checkbox" id="c-satellites"> satellites</label>
-      <label title="essai : la projection conforme seule, sans maillage ni raccord : les pieds (points rouges) sont posés sur les lignes de construction, le départ sur L–A–B–R jusqu'à la verticale, l'arrivée sur L–B–A–R ensuite ; deux pieds consécutifs sont reliés par un arc de cercle de la bonne courbure, sans souci des tangentes ni des croisements (recalcule le film)"><input type="checkbox" id="c-pur"> pur</label>
-      <label title="mode pur : le lacet qui se transforme de l'état k (plein) à l'état k+1 (pointillé) : chaque point suit son trajet, les points nés s'écartent de leur père, les bigones se rejoignent (trait épais, en couleur) ; décoché, plein et pointillé seuls"><input type="checkbox" id="c-morph" checked> transformation</label>
-      <label title="mode pur : le trajet de chaque point du départ à l'arrivée (disque = départ, cercle = arrivée) selon son rôle : rouge il glisse avec son trou, orange il tourne avec le bloc, vert il naît sur un arc, noir il s'annule avec un voisin (bigone)"><input type="checkbox" id="c-marqueurs" checked> marqueurs</label>
-      <label title="mode pur : le dessin du départ (état k sur L–A–B–R), en trait plein"><input type="checkbox" id="c-plein" checked> plein</label>
-      <label title="mode pur : le dessin de l'arrivée (état k+1 sur L–B–A–R), en pointillés"><input type="checkbox" id="c-pointille" checked> pointillé</label>
-      <label title="le journal sous le film, la chronologie et les plans w : ce qui est projeté, sur quoi, de quand à quand (recalcule le film)"><input type="checkbox" id="c-etude" checked> projection</label>
-      <label title="les arcs ne passent plus par les points fantômes (recalcule le film)"><input type="checkbox" id="c-libre"> arcs libres</label>
-      <label title="le raccord par régions, sans maillage : images précalculées en Python (essai_regions.py exporte), seulement pour les mots dont le fichier est dans regions/"><input type="checkbox" id="c-regions" disabled> régions (précalculé)</label>
-      <label title="la détente (flot de courbure contraint, module OCaml Detente). Lacets conformes : pendant le raccord, le film de la page publique (décoché : le film à maillage seul). Triangulation et diagramme : sur toutes les images, avec l'écart des brins du film (recalcule le film)"><input type="checkbox" id="c-detendu" checked> détendu</label>
-      <label title="essai : la détente seulement autour des deux trous qui tournent, le reste du méandre ne bouge pas (recalcule le film)"><input type="checkbox" id="c-locale"> locale</label>
-      <label>ips
-        <select id="vitesse"><option>2</option><option>5</option><option>12</option><option selected>25</option></select></label>
+      <label title="images par seconde à la lecture">ips
+        <select id="vitesse"><option>2</option><option>5</option><option>12</option><option selected>25</option><option>50</option></select></label>
       <span id="compte-tangentes"></span>
+    </div>
+    <div class="groupes">
+      <fieldset class="groupe">
+        <legend>Dessin (tous les films)</legend>
+        <label><input type="checkbox" id="c-construction" checked> construction</label>
+        <label><input type="checkbox" id="c-points" checked> points</label>
+        <label><input type="checkbox" id="c-fantomes" checked> fantômes</label>
+        <label><input type="checkbox" id="c-tangentes" checked> tangentes</label>
+      </fieldset>
+      <fieldset class="groupe">
+        <legend>Détente</legend>
+        <label title="la détente (flot de courbure contraint, module OCaml Detente). Lacets conformes : pendant le raccord, le film de la page publique (décoché : le film à maillage seul). Triangulation et diagramme : sur toutes les images, avec l'écart des brins du film (recalcule le film)"><input type="checkbox" id="c-detendu" checked> détendu</label>
+        <label title="essai : la détente seulement autour des deux trous qui tournent, le reste du méandre ne bouge pas (recalcule le film)"><input type="checkbox" id="c-locale"> locale</label>
+      </fieldset>
+      <fieldset class="groupe">
+        <legend>Raccord des lacets conformes</legend>
+        <label title="les arêtes de la triangulation sur laquelle les lacets sont posés pendant le raccord (aucune hors du raccord : le dessin est alors conforme)"><input type="checkbox" id="c-maillage"> maillage</label>
+        <label title="le journal sous le film, la chronologie et les plans w : ce qui est projeté, sur quoi, de quand à quand (recalcule le film)"><input type="checkbox" id="c-etude" checked> projection</label>
+        <label title="le raccord par régions, sans maillage : images précalculées en Python (essai_regions.py exporte), seulement pour les mots dont le fichier est dans regions/"><input type="checkbox" id="c-regions" disabled> régions (précalculé)</label>
+        <span class="sous-groupe">essais, un à la fois :</span>
+        <label title="essai : pendant le raccord, plus de triangulation : la ligne se plie à chaque pied et chaque pied va vers son partenaire dans l'autre dessin (recalcule le film, lent)"><input type="checkbox" id="c-souple"> souple</label>
+        <label title="essai : 8 sommets supplémentaires autour de chacun des deux trous qui tournent, pour que les lacets qui s'enroulent fassent des polygones à plus de côtés (recalcule le film)"><input type="checkbox" id="c-satellites"> satellites</label>
+        <label title="essai : les pieds posés sur les arêtes du maillage (hors lignes de construction) sont retirés ; les arcs ne sont plus retenus que par les lignes de construction (recalcule le film)"><input type="checkbox" id="c-sans-maillage"> sans maillage</label>
+        <label title="les arcs ne passent plus par les points fantômes (recalcule le film)"><input type="checkbox" id="c-libre"> arcs libres</label>
+        <label title="essai : la projection conforme seule, sans maillage ni raccord : les pieds (points rouges) sont posés sur les lignes de construction, le départ sur L–A–B–R jusqu'à la verticale, l'arrivée sur L–B–A–R ensuite ; deux pieds consécutifs sont reliés par un arc de cercle de la bonne courbure, sans souci des tangentes ni des croisements (recalcule le film)"><input type="checkbox" id="c-pur"> pur</label>
+      </fieldset>
+      <fieldset class="groupe" id="groupe-pur">
+        <legend>Essai « pur »</legend>
+        <label title="mode pur : le lacet qui se transforme de l'état k (plein) à l'état k+1 (pointillé) : chaque point suit son trajet, les points nés s'écartent de leur père, les bigones se rejoignent (trait épais, en couleur) ; décoché, plein et pointillé seuls"><input type="checkbox" id="c-morph" checked> transformation</label>
+        <label title="mode pur : le trajet de chaque point du départ à l'arrivée (disque = départ, cercle = arrivée) selon son rôle : rouge il glisse avec son trou, orange il tourne avec le bloc, vert il naît sur un arc, noir il s'annule avec un voisin (bigone)"><input type="checkbox" id="c-marqueurs" checked> marqueurs</label>
+        <label title="mode pur : le dessin du départ (état k sur L–A–B–R), en trait plein"><input type="checkbox" id="c-plein" checked> plein</label>
+        <label title="mode pur : le dessin de l'arrivée (état k+1 sur L–B–A–R), en pointillés"><input type="checkbox" id="c-pointille" checked> pointillé</label>
+      </fieldset>
     </div>
     <div id="reglages-retractation" class="reglages" hidden>
       <strong>Rétractation</strong>
