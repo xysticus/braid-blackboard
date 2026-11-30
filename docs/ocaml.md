@@ -89,4 +89,8 @@ aller chaque pied vers son partenaire dans l'autre dessin (partenaires par `Tres
 on passe de l'état k à l'état k + 1 au milieu du raccord. `Conforme.cree ?jacobienne` garde la jacobienne de Newton d'un appel à l'autre et ne
 la recalcule que si l'erreur ne baisse plus de moitié (le temps du raccord souple est divisé par deux) ; sans l'option, `cree` est inchangé
 (les tests passent). Vérifié par `Film_conforme.film ~verifie` : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`, `4 3 -1 -1 2 -4 1` ;
-3 à 12 s par mot en natif, bien plus sous JS. Détail : `etude/lacets/README.md`.
+`Conforme.cree ~jacobi:true` (le seul dessin souple s'en sert) calcule les longueurs des côtés par Gauss–Jacobi (`cotes_gj` : 8 nœuds par
+morceau, la singularité du sommet dans le poids, Gauss–Legendre par morceaux plus courts que leur distance aux autres antécédents), au lieu des
+trapèzes à 120 points (faux jusqu'à 22 % sur les petits côtés voisins d'antécédents serrés) ; les antécédents justes s'entassent (écarts jusqu'à
+1e-9) : seuil de Newton 1e-7 et pas raccourci tant que l'erreur ne baisse pas. 0,2 à 5 s par mot en natif (2,4 s pour `1 -2 1 -2`, 5,1 s pour
+`4 3 -1 -1 2 -4 1`, 41 s au lieu de 605 s pour la lettre 6 de `1 -2 1 -2 1 -2 3 -1 2`). Détail : `etude/lacets/README.md`.

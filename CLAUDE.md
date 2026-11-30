@@ -84,7 +84,8 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   point 7. **Le raccord souple** (case « souple », `?souple`, mode `conforme_souple`, 2026-11-29, idée de l'utilisateur) : pendant le raccord, plus de
   triangulation ; la ligne de la carte conforme se plie aux pieds de L–A et de B–R (`Conforme.dessin_souple ~sommets_sur` ; ceux de A–B ne bougent pas)
   et chaque pied va vers son partenaire dans l'autre dessin (`ocaml/lib/raccord_souple.ml`, partenaires par `Tresses.agit_origines` et `bigones`) ;
-  juste sur les mots essayés, mais lent (3 à 12 s par mot en natif ; le coût de la carte croît comme le cube du nombre de sommets). Essai abandonné le
+  juste sur les mots essayés ; longueurs des côtés par Gauss–Jacobi (`Conforme.cree ~jacobi`, 2026-11-30) : 0,2 à 5 s par mot en natif, deux à quinze fois plus vite
+  qu'avec les trapèzes. Essai abandonné le
   même jour : des arcs d'ellipse avec tassement des pieds. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` = états du banc (non déployés), à ne pas confondre avec les `v1.N` déployables.
 - `etude/3d/` : **banc d'essai de la vue 3D** (non déployé, `etude/3d/README.md`) : la tresse dans un cylindre, une tranche par lettre, WebGL 2
   sans dépendance (`vue3d.js`, réutilisable ; `page.js` pour le banc). De face : le diagramme ; de dessus : le film. **Le disque qui descend** porte le méandre à

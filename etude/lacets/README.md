@@ -191,8 +191,15 @@ plus) ; si la carte échoue, on recule de 30 %. `Conforme.cree ?jacobienne` réu
 
 Vérifié (mots relus, croisements, `Film_conforme.film ~verifie`) : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`,
 `4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images : 77 px sur `1 -2 1 -2` (71 px pour le film détendu), 110 px sur
-`4 3 -1 -1 2 -4 1` (134 px), 37 px sur `2 3 1 4 3 2` (avec les places réservées ; 84 et 122 px avant). Lent : en OCaml natif, 3 à 12 s par mot (8,5 s pour `1 -2 1 -2`, 12 s pour `4 3 -1 -1 2 -4 1` ; deux fois plus
-quand les pieds de A–B étaient aussi des sommets), quelques dixièmes de seconde pour le film détendu. Les repères du banc (points et tangentes sur les lignes de
+`4 3 -1 -1 2 -4 1` (134 px), 37 px sur `2 3 1 4 3 2` (avec les places réservées ; 84 et 122 px avant). En OCaml natif, avec les trapèzes : 3 à 12 s par mot (8,5 s pour `1 -2 1 -2`, 12 s pour `4 3 -1 -1 2 -4 1` ; deux fois plus
+quand les pieds de A–B étaient aussi des sommets), quelques dixièmes de seconde pour le film détendu.
+
+**Gauss–Jacobi (2026-11-30).** La carte de Newton calcule les longueurs des côtés par quadrature de Gauss–Jacobi (`Conforme.cotes_gj`, 8 nœuds
+par morceau) au lieu des trapèzes à 120 points, faux jusqu'à 22 % sur les petits côtés : 2,4 s pour `1 -2 1 -2`, 2,2 s pour `2 3 1 4 3 2`,
+5,1 s pour `4 3 -1 -1 2 -4 1`, 41 s au lieu de 605 s pour la lettre 6 de `1 -2 1 -2 1 -2 3 -1 2` ; aucune anomalie ; sauts égaux ou plus petits
+(84 px au lieu de 110 sur `4 3 -1 -1 2 -4 1`). Les antécédents justes s'entassent (écarts jusqu'à 1e-9) : seuil de Newton 1e-7 et pas
+raccourci tant que l'erreur ne baisse pas (sans cela, Newton oscille ou cale sur `1 -2 1 -2`). Le film conforme hors raccord souple garde les
+trapèzes, comme le Python. Essayés et abandonnés avant : la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul. Les repères du banc (points et tangentes sur les lignes de
 construction) restent ceux des segments droits.
 
 Essai abandonné le même jour : des arcs d'ellipse (demi-ellipses sur la corde, puis ellipses dont le trou contourné est un foyer) avec

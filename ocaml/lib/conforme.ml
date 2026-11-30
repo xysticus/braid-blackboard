@@ -124,6 +124,122 @@ let cotes beta ecarts n =
       dernier (depuis beta w k 1. (e /. 2.) n) +. dernier (depuis beta w (k + 1) (-1.) (e /. 2.) n))
     ecarts
 
+(* --- quadrature de Gauss–Jacobi (le raccord souple du banc d'essai) ---
+   Les mêmes longueurs que [cotes], avec bien moins de points : la singularité |t − w_k|^β_k est dans le poids de la quadrature
+   (exacte pour un polynôme fois ce poids), et les autres facteurs, réguliers, sont pris par morceaux plus courts que leur
+   distance aux autres antécédents (comme la boîte à outils de Schwarz–Christoffel de T. Driscoll). *)
+
+(* Nœuds et poids de Gauss pour le poids (1 + x)^b sur [−1, 1] (b > −1), par la méthode de Golub et Welsch : valeurs propres
+   de la matrice de Jacobi tridiagonale symétrique (algorithme QL implicite), poids = μ0 × (première composante)². *)
+let gauss_jacobi n b =
+  let d = Array.init n (fun j ->
+    let j = float_of_int j in
+    if j = 0. then b /. (b +. 2.) else (b *. b) /. (((2. *. j) +. b) *. ((2. *. j) +. b +. 2.))) in
+  let e = Array.init n (fun j ->
+    if j = n - 1 then 0.
+    else
+      let j = float_of_int (j + 1) in
+      let s = (2. *. j) +. b in
+      sqrt (4. *. j *. j *. (j +. b) *. (j +. b) /. (s *. s *. (s +. 1.) *. (s -. 1.)))) in
+  let z = Array.make n 0. in
+  z.(0) <- 1.;
+  (* QL implicite sur (d, e), en suivant seulement la première ligne des vecteurs propres *)
+  for l = 0 to n - 1 do
+    let iter = ref 0 and fini = ref false in
+    while not !fini do
+      let m = ref l in
+      while !m < n - 1 && Float.abs e.(!m) > 1e-15 *. (Float.abs d.(!m) +. Float.abs d.(!m + 1)) do incr m done;
+      if !m = l then fini := true
+      else begin
+        incr iter;
+        if !iter > 60 then failwith "gauss_jacobi : pas de convergence";
+        let m = !m in
+        let g = (d.(l + 1) -. d.(l)) /. (2. *. e.(l)) in
+        let r = Float.hypot g 1. in
+        let g = ref (d.(m) -. d.(l) +. (e.(l) /. (g +. Float.copy_sign r g))) in
+        let s = ref 1. and c = ref 1. and p = ref 0. in
+        let i = ref (m - 1) and stop = ref false in
+        while (not !stop) && !i >= l do
+          let f = !s *. e.(!i) and bb = !c *. e.(!i) in
+          let r = Float.hypot f !g in
+          e.(!i + 1) <- r;
+          if r = 0. then begin d.(!i + 1) <- d.(!i + 1) -. !p; e.(m) <- 0.; stop := true end
+          else begin
+            s := f /. r; c := !g /. r;
+            let g2 = d.(!i + 1) -. !p in
+            let r = ((d.(!i) -. g2) *. !s) +. (2. *. !c *. bb) in
+            p := !s *. r;
+            d.(!i + 1) <- g2 +. !p;
+            g := (!c *. r) -. bb;
+            let f = z.(!i + 1) in
+            z.(!i + 1) <- (!s *. z.(!i)) +. (!c *. f);
+            z.(!i) <- (!c *. z.(!i)) -. (!s *. f);
+            decr i
+          end
+        done;
+        if not !stop then begin d.(l) <- d.(l) -. !p; e.(l) <- !g; e.(m) <- 0. end
+      end
+    done
+  done;
+  let mu0 = (2. ** (b +. 1.)) /. (b +. 1.) in
+  (d, Array.map (fun v -> mu0 *. v *. v) z)
+
+let noeuds_gj = 8 (* points de chaque morceau *)
+let gauss_legendre = lazy (gauss_jacobi noeuds_gj 0.)
+let table_gj : (float, float array * float array) Hashtbl.t = Hashtbl.create 64
+
+let gj b =
+  match Hashtbl.find_opt table_gj b with
+  | Some r -> r
+  | None ->
+      if Hashtbl.length table_gj > 4096 then Hashtbl.reset table_gj;
+      let r = gauss_jacobi noeuds_gj b in
+      Hashtbl.add table_gj b r;
+      r
+
+(* ∫ |dz/dw| de w_k à w_k + sens d. Un premier morceau depuis w_k, de longueur au plus la moitié de la distance de w_k aux
+   autres antécédents, par Gauss–Jacobi ; la suite par Gauss–Legendre, chaque morceau au plus aussi long que la distance de
+   son début au plus proche antécédent. *)
+let longueur_gj beta w k sens d =
+  let m = Array.length w in
+  let proche x sauf =
+    let r = ref infinity in
+    for j = 0 to m - 1 do if j <> sauf then r := Float.min !r (Float.abs (w.(j) -. x)) done;
+    !r
+  in
+  let integrand t =
+    let r = ref 1. in
+    for j = 0 to m - 1 do r := !r *. (Float.abs (t -. w.(j)) ** beta.(j)) done;
+    !r
+  in
+  let a = Float.min d (proche w.(k) k /. 2.) in
+  let x, p = gj beta.(k) in
+  let h = a /. 2. in
+  let total = ref 0. in
+  for i = 0 to noeuds_gj - 1 do
+    let t = w.(k) +. (sens *. h *. (1. +. x.(i))) in
+    let r = ref 1. in
+    for j = 0 to m - 1 do if j <> k then r := !r *. (Float.abs (t -. w.(j)) ** beta.(j)) done;
+    total := !total +. (p.(i) *. !r)
+  done;
+  total := !total *. (h ** (1. +. beta.(k)));
+  let xl, pl = Lazy.force gauss_legendre in
+  let fait = ref a in
+  while !fait < d do
+    let debut = w.(k) +. (sens *. !fait) in
+    let lg = Float.min (d -. !fait) (proche debut (-1)) in
+    let h = lg /. 2. in
+    let s = ref 0. in
+    for i = 0 to noeuds_gj - 1 do s := !s +. (pl.(i) *. integrand (debut +. (sens *. h *. (1. +. xl.(i))))) done;
+    total := !total +. (!s *. h);
+    fait := !fait +. lg
+  done;
+  !total
+
+let cotes_gj beta ecarts =
+  let w = cumul_depuis_zero ecarts in
+  Array.mapi (fun k e -> longueur_gj beta w k 1. (e /. 2.) +. longueur_gj beta w (k + 1) (-1.) (e /. 2.)) ecarts
+
 let dernier a = a.(Array.length a - 1)
 
 let tables_du_bord beta w ecarts longueurs =
@@ -149,7 +265,7 @@ exception Pas_de_convergence of string
 (* La carte du demi-plan supérieur (w) sur la région au-dessus de la ligne brisée de sommets V_0 ... V_(m-1) (y vers
    le haut, V_0 et V_(m-1) à la même hauteur, demi-droites horizontales au-delà). ecarts : écarts de départ de la
    méthode de Newton (par défaut, les longueurs des segments). *)
-let cree ?ecarts ?jacobienne sommets =
+let cree ?(jacobi = false) ?ecarts ?jacobienne sommets =
   let m = Array.length sommets in
   let cotes_c = Array.init (m - 1) (fun k -> Complex.sub sommets.(k + 1) sommets.(k)) in
   let longueurs = Array.map module_c cotes_c in
@@ -159,7 +275,10 @@ let cree ?ecarts ?jacobienne sommets =
   (* antécédents des sommets : on cherche les écarts w_(k+1) - w_k qui donnent les longueurs des segments ; Newton
      sur leurs logarithmes, jacobienne par différences finies, pas borné à 1 *)
   let x = ref (Array.map log (match ecarts with None -> longueurs | Some e -> e)) in
-  let ecart_relatif e = Array.mapi (fun k c -> (c /. longueurs.(k)) -. 1.) (cotes beta (Array.map exp e) 120) in
+  (* [jacobi] (le raccord souple du banc d'essai) : les longueurs par Gauss–Jacobi ([cotes_gj]), plus justes et plus rapides ;
+     sans lui, par la méthode des trapèzes à 120 points, comme le Python *)
+  let longueurs_de e = if jacobi then cotes_gj beta e else cotes beta e 120 in
+  let ecart_relatif e = Array.mapi (fun k c -> (c /. longueurs.(k)) -. 1.) (longueurs_de (Array.map exp e)) in
   let calcule_jac f =
     let n = Array.length !x in
     let jac = Array.make_matrix n n 0. in
@@ -194,7 +313,7 @@ let cree ?ecarts ?jacobienne sommets =
       precedente := infinity;
       newton (iteration + 1)
     end
-    else if erreur >= 1e-11 then begin
+    else if erreur >= (if jacobi then 1e-7 else 1e-11) then begin
       let jac =
         match (jacobienne, !jac_courante) with
         | Some _, Some j when erreur < 0.5 *. !precedente && not !repris -> j
@@ -202,7 +321,12 @@ let cree ?ecarts ?jacobienne sommets =
       in
       precedente := erreur;
       let pas = resous jac f in
-      x := Array.mapi (fun k v -> v -. Float.min 1. (Float.max (-1.) pas.(k))) !x;
+      let essai l = Array.mapi (fun k v -> v -. (l *. Float.min 1. (Float.max (-1.) pas.(k)))) !x in
+      (* avec Gauss–Jacobi, les antécédents s'entassent (écarts jusqu'à 1e-9) et Newton peut osciller : on raccourcit le pas
+         tant que l'erreur ne baisse pas (au plus 6 fois) *)
+      let norme e = Array.fold_left (fun a v -> if Float.is_nan v then infinity else Float.max a (Float.abs v)) 0. (ecart_relatif e) in
+      let rec recule l fois = let y = essai l in if fois = 0 || norme y < erreur then y else recule (l /. 2.) (fois - 1) in
+      x := (if jacobi then recule 1. 6 else essai 1.);
       newton (iteration + 1)
     end
   in
@@ -540,10 +664,10 @@ let dessin_souple ?(deplace = fun _ _ z -> z) ?(sommets_sur = fun _ -> true) ?ca
     match cache with
     | Some t ->
         let ecarts, jac = match Hashtbl.find_opt t cle with Some (ec, j) -> (Some ec, j) | None -> (None, ref None) in
-        let c = cree ?ecarts ~jacobienne:jac sv in
+        let c = cree ~jacobi:true ?ecarts ~jacobienne:jac sv in
         Hashtbl.replace t cle (c.ecarts, jac);
         c
-    | None -> cree sv
+    | None -> cree ~jacobi:true sv
   in
   let haut = carte true sommets and bas = carte false (Array.map Complex.conj sommets) in
   (* antécédent et place d'un pied, dans la carte du haut ou du bas *)
