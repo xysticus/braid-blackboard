@@ -323,7 +323,7 @@ function dessineChronoMot(canvas, k) {
 
 function metsAJourProjection(k) {
   const bloc = $('projection'), journal = $('journal');
-  if (!etat.etude || !etat.images[k]) { bloc.hidden = true; journal.hidden = true; return; }
+  if (!etat.etude || indisponible('c-etude') || !etat.images[k]) { bloc.hidden = true; journal.hidden = true; return; }
   const image = etat.images[k];
   // l'image 0 (l'image clé de départ) n'a pas de journal : on emprunte la chronologie et les plans à l'image suivante
   const e = image.etude || (etat.images[1] && etat.images[1].etude);
@@ -515,7 +515,6 @@ function brancheCommandes() {
   $('c-points').onchange = (e) => { etat.points = e.target.checked; redessine(); };
   $('c-maillage').onchange = (e) => { etat.maillage = e.target.checked; redessine(); };
   $('c-etude').onchange = (e) => { etat.etude = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // le journal et les plans w : recalcule le film
-  $('c-sans-maillage').onchange = (e) => { etat.sansMaillage = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : les arcs ne sont plus retenus par les arêtes du maillage
   const relanceOrdre = () => { $('graine').disabled = etat.ordre === 'naturel'; etat.reprise = null; lance(etat.mot); };
   $('ordre-mode').onchange = (e) => { etat.ordre = e.target.value; relanceOrdre(); };
   $('graine').onchange = (e) => { etat.graine = Math.max(0, Math.floor(Number(e.target.value)) || 0); relanceOrdre(); };
@@ -529,24 +528,12 @@ function brancheCommandes() {
   $('c-marqueurs').onchange = (e) => { etat.marqueurs = e.target.checked; redessine(); };
   $('c-plein').onchange = (e) => { etat.plein = e.target.checked; redessine(); };
   $('c-pointille').onchange = (e) => { etat.pointille = e.target.checked; redessine(); };
-  $('c-pur').onchange = (e) => {
-    etat.pur = e.target.checked;
-    if (etat.pur) ['tangentes', 'points', 'fantomes'].forEach((n) => { etat[n] = false; $('c-' + n).checked = false; });   // sans objet pour de simples arcs de cercle ; on peut les recocher
-    metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot);
-  };   // essai : la projection conforme seule
-  $('c-souple').onchange = (e) => { etat.souple = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : raccord souple (Raccord_souple)
-  $('c-satellites').onchange = (e) => { etat.satellites = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : 8 sommets de plus autour de chacun des deux trous qui tournent
-  $('film').onchange = (e) => { etat.film = e.target.value; etat.reprise = null; if (etat.precalcule) { $('c-' + etat.precalcule).checked = false; etat.precalcule = null; } metsAJourOptions(); lance(etat.mot); };   // lacets conformes ou triangulation
+  $('film').onchange = (e) => { etat.film = e.target.value; etat.reprise = null; if (etat.precalcule) { $('c-raccord-maillage').checked = true; choisitRaccord('maillage', false); } metsAJourOptions(); lance(etat.mot); };   // lacets conformes ou triangulation
   $('c-detendu').onchange = (e) => { etat.detendu = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };
   $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
-  $('c-libre').onchange = (e) => { etat.libre = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // recalcule le film, et revient à la même image
-  PRECALCULES.forEach((sorte) => {   // les films précalculés : une seule case à la fois
-    $('c-' + sorte).onchange = (e) => {
-      PRECALCULES.forEach((autre) => { if (autre !== sorte) $('c-' + autre).checked = false; });
-      etat.precalcule = e.target.checked ? sorte : null; etat.reprise = etat.k; lance(etat.mot);
-    };
-  });
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
+  // l'algorithme du raccord des lacets conformes : un seul à la fois (boutons radio)
+  document.querySelectorAll('input[name=raccord]').forEach((r) => { r.onchange = () => { if (r.checked) choisitRaccord(r.value); }; });
   $('vitesse').onchange = (e) => { etat.ips = Number(e.target.value); };
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input[type=text], input[type=number], select') || etat.images.length < 2) return;
@@ -576,9 +563,20 @@ const fichierPrecalcule = (mot, sorte) => sorte + '/' + mot.join('_') + '.json';
 // Les cases d'options et ce qui les rend disponibles. Le groupe « Dessin » (construction, points, fantômes, tangentes) l'est dans tous les
 // films. Les autres dépendent du film et des autres choix : la détente, des films qui en ont une ; les essais du raccord des lacets conformes
 // s'excluent (un seul compte, voir calcule) ; « locale » demande « détendu » ; le groupe de l'essai « pur » ne se montre qu'avec lui.
-const CASES_OPTIONS = ['c-construction', 'c-points', 'c-fantomes', 'c-tangentes', 'c-detendu', 'c-locale', 'c-maillage', 'c-etude', 'c-regions',
-  'c-souple', 'c-satellites', 'c-sans-maillage', 'c-libre', 'c-pur', 'c-morph', 'c-marqueurs', 'c-plein', 'c-pointille'];
-const ESSAIS = { 'c-souple': 'souple', 'c-satellites': 'satellites', 'c-sans-maillage': 'sans maillage', 'c-libre': 'arcs libres', 'c-pur': 'pur' };
+const CASES_OPTIONS = ['c-construction', 'c-points', 'c-fantomes', 'c-tangentes', 'c-detendu', 'c-locale', 'c-maillage', 'c-etude',
+  'c-raccord-maillage', 'c-souple', 'c-satellites', 'c-sans-maillage', 'c-libre', 'c-pur', 'c-regions', 'c-morph', 'c-marqueurs', 'c-plein', 'c-pointille'];
+const ALGORITHMES = ['c-raccord-maillage', 'c-souple', 'c-satellites', 'c-sans-maillage', 'c-libre', 'c-pur', 'c-regions'];
+
+// Le choix de l'algorithme du raccord (bouton radio de valeur [valeur]) ; [relance] : recalculer le film.
+function choisitRaccord(valeur, relance = true) {
+  etat.souple = valeur === 'souple'; etat.satellites = valeur === 'satellites'; etat.sansMaillage = valeur === 'sans-maillage'; etat.libre = valeur === 'libre';
+  // l'essai « pur » : tangentes, points et fantômes sont sans objet pour de simples arcs de cercle (on peut les recocher)
+  if (valeur === 'pur' && !etat.pur) ['tangentes', 'points', 'fantomes'].forEach((n) => { etat[n] = false; $('c-' + n).checked = false; });
+  etat.pur = valeur === 'pur';
+  etat.precalcule = valeur === 'regions' ? 'regions' : null;
+  metsAJourOptions();
+  if (relance) { etat.reprise = etat.k; lance(etat.mot); }
+}
 const FILMS_DETENDUS = ['conforme', 'triangulation', 'diagramme'];
 
 // L'essai du raccord en cours (le premier dans l'ordre où calcule choisit le mode), ou null.
@@ -602,8 +600,7 @@ function indisponible(id) {
   }
   if (id === 'c-maillage') return etat.pur ? 'pas de maillage dans l\'essai « pur »' : etat.souple ? 'pas de maillage dans le raccord souple' : '';
   if (id === 'c-etude') return etat.pur ? 'ne joue pas dans l\'essai « pur »' : '';
-  if (id === 'c-regions') return etat.pur ? 'ne joue pas dans l\'essai « pur »' : '';
-  if (id in ESSAIS) return essai && essai !== ESSAIS[id] ? `un seul essai à la fois (« ${essai} » est coché)` : '';
+  if (ALGORITHMES.includes(id)) return '';
   return etat.pur ? '' : 'seulement avec l\'essai « pur »';   // transformation, marqueurs, plein, pointillé
 }
 
@@ -617,6 +614,11 @@ function metsAJourOptions() {
     l.classList.toggle('indisponible', !!raison);
   });
   $('groupe-pur').hidden = !!indisponible('c-morph');
+  // les deux groupes des lacets conformes ne se montrent qu'avec eux ; celui de la détente, que si l'une de ses cases joue
+  $('groupe-infos').hidden = $('groupe-raccord').hidden = etat.film !== 'conforme';
+  $('groupe-detente').hidden = !!indisponible('c-detendu') && !!indisponible('c-locale');
+  // le journal et la projection (plans w, chronologie) : seulement si la case « projection » est cochée et joue
+  if (!etat.etude || indisponible('c-etude')) { $('projection').hidden = true; $('journal').hidden = true; }
   const r = indisponible('c-regions');
   $('c-regions').closest('label').classList.toggle('indisponible', !!r);
   if (r) PRECALCULES.forEach((sorte) => { $('c-' + sorte).disabled = true; });
@@ -1157,7 +1159,7 @@ function lance(mot) {
   if (etat.precalcule) {
     const sorte = etat.precalcule;
     $('etat-calcul').innerHTML = '<span>chargement des images précalculées…</span>';
-    chargePrecalcule(mot, sorte).then((ok) => { if (!ok) { etat.precalcule = null; $('c-' + sorte).checked = false; calcule(mot); } });
+    chargePrecalcule(mot, sorte).then((ok) => { if (!ok) { $('c-raccord-maillage').checked = true; choisitRaccord('maillage', false); calcule(mot); } });
     return;
   }
   calcule(mot);

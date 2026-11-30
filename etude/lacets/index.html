@@ -70,22 +70,25 @@
         <label><input type="checkbox" id="c-fantomes" checked> fantômes</label>
         <label><input type="checkbox" id="c-tangentes" checked> tangentes</label>
       </fieldset>
-      <fieldset class="groupe">
+      <fieldset class="groupe" id="groupe-detente">
         <legend>Détente</legend>
         <label title="la détente (flot de courbure contraint, module OCaml Detente). Lacets conformes : pendant le raccord, le film de la page publique (décoché : le film à maillage seul). Triangulation et diagramme : sur toutes les images, avec l'écart des brins du film (recalcule le film)"><input type="checkbox" id="c-detendu" checked> détendu</label>
         <label title="essai : la détente seulement autour des deux trous qui tournent, le reste du méandre ne bouge pas (recalcule le film)"><input type="checkbox" id="c-locale"> locale</label>
       </fieldset>
-      <fieldset class="groupe">
-        <legend>Raccord des lacets conformes</legend>
-        <label title="les arêtes de la triangulation sur laquelle les lacets sont posés pendant le raccord (aucune hors du raccord : le dessin est alors conforme)"><input type="checkbox" id="c-maillage"> maillage</label>
+      <fieldset class="groupe" id="groupe-infos">
+        <legend>Informations (lacets conformes)</legend>
+        <label title="les arêtes de la triangulation sur laquelle les lacets sont posés pendant le raccord (aucune hors du raccord : le dessin est alors conforme)"><input type="checkbox" id="c-maillage"> arêtes du maillage</label>
         <label title="le journal sous le film, la chronologie et les plans w : ce qui est projeté, sur quoi, de quand à quand (recalcule le film)"><input type="checkbox" id="c-etude" checked> projection</label>
-        <label title="le raccord par régions, sans maillage : images précalculées en Python (essai_regions.py exporte), seulement pour les mots dont le fichier est dans regions/"><input type="checkbox" id="c-regions" disabled> régions (précalculé)</label>
-        <span class="sous-groupe">essais, un à la fois :</span>
-        <label title="essai : pendant le raccord, plus de triangulation : la ligne se plie à chaque pied et chaque pied va vers son partenaire dans l'autre dessin (recalcule le film, lent)"><input type="checkbox" id="c-souple"> souple</label>
-        <label title="essai : 8 sommets supplémentaires autour de chacun des deux trous qui tournent, pour que les lacets qui s'enroulent fassent des polygones à plus de côtés (recalcule le film)"><input type="checkbox" id="c-satellites"> satellites</label>
-        <label title="essai : les pieds posés sur les arêtes du maillage (hors lignes de construction) sont retirés ; les arcs ne sont plus retenus que par les lignes de construction (recalcule le film)"><input type="checkbox" id="c-sans-maillage"> sans maillage</label>
-        <label title="les arcs ne passent plus par les points fantômes (recalcule le film)"><input type="checkbox" id="c-libre"> arcs libres</label>
-        <label title="essai : la projection conforme seule, sans maillage ni raccord : les pieds (points rouges) sont posés sur les lignes de construction, le départ sur L–A–B–R jusqu'à la verticale, l'arrivée sur L–B–A–R ensuite ; deux pieds consécutifs sont reliés par un arc de cercle de la bonne courbure, sans souci des tangentes ni des croisements (recalcule le film)"><input type="checkbox" id="c-pur"> pur</label>
+      </fieldset>
+      <fieldset class="groupe" id="groupe-raccord">
+        <legend>Algorithme du raccord (lacets conformes)</legend>
+        <label title="le raccord de la page publique : les lacets posés sur une triangulation mobile pendant le raccord (avec la détente si « détendu » est coché)"><input type="radio" name="raccord" value="maillage" id="c-raccord-maillage" checked> maillage (la page)</label>
+        <label title="essai : pendant le raccord, plus de triangulation : la ligne se plie à chaque pied et chaque pied va vers son partenaire dans l'autre dessin (recalcule le film, lent)"><input type="radio" name="raccord" value="souple" id="c-souple"> souple</label>
+        <label title="essai : 8 sommets supplémentaires autour de chacun des deux trous qui tournent, pour que les lacets qui s'enroulent fassent des polygones à plus de côtés (recalcule le film)"><input type="radio" name="raccord" value="satellites" id="c-satellites"> satellites</label>
+        <label title="essai : les pieds posés sur les arêtes du maillage (hors lignes de construction) sont retirés ; les arcs ne sont plus retenus que par les lignes de construction (recalcule le film)"><input type="radio" name="raccord" value="sans-maillage" id="c-sans-maillage"> sans maillage</label>
+        <label title="les arcs ne passent plus par les points fantômes (recalcule le film)"><input type="radio" name="raccord" value="libre" id="c-libre"> arcs libres</label>
+        <label title="essai : la projection conforme seule, sans maillage ni raccord : les pieds (points rouges) sont posés sur les lignes de construction, le départ sur L–A–B–R jusqu'à la verticale, l'arrivée sur L–B–A–R ensuite ; deux pieds consécutifs sont reliés par un arc de cercle de la bonne courbure, sans souci des tangentes ni des croisements (recalcule le film)"><input type="radio" name="raccord" value="pur" id="c-pur"> pur</label>
+        <label title="le raccord par régions, sans maillage : images précalculées en Python (essai_regions.py exporte), seulement pour les mots dont le fichier est dans regions/"><input type="radio" name="raccord" value="regions" id="c-regions" disabled> régions (précalculé)</label>
       </fieldset>
       <fieldset class="groupe" id="groupe-pur">
         <legend>Essai « pur »</legend>
