@@ -140,7 +140,11 @@ let image_conforme decalage (im : Film_conforme.image) =
               ("depart", Js.Unsafe.inject (plan e.plan_depart)); ("arrivee", Js.Unsafe.inject (plan e.plan_arrivee)) |]
        in
        Js.Unsafe.set r "etude" etude);   (* le journal et les plans w (mode +etude), pour le banc d'essai *)
-  Js.Unsafe.set r "ab" im.ab;   (* l'indice du segment A–B dans construction : le banc d'essai etude/lacets n'y trace pas de tangente *)
+  Js.Unsafe.set r "ab" im.ab;
+  (* pendant le raccord, les deux trous qui tournent [ax, ay, bx, by] : la détente locale (banc d'essai) n'agit qu'autour d'eux *)
+  (match im.zone with
+   | Some (a, b) -> let a = a +: decalage and b = b +: decalage in Js.Unsafe.set r "zone" (Js.array [| a.x; a.y; b.x; b.y |])
+   | None -> ());   (* l'indice du segment A–B dans construction : le banc d'essai etude/lacets n'y trace pas de tangente *)
   r
 
 let methode_arcs = function
@@ -218,7 +222,7 @@ let statique_tresse mode mot =
         verifie_limites ~conforme:true tresse;
         let _, _, (film, ecart), _ = prepare_triangulation tresse in
         image_triangulation film ecart
-    | "conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple" ->
+    | "conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_detendu_local" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple" ->
         verifie_limites tresse;
         image_conforme { x = marge; y = marge } (Film_conforme.image_finale ~hauteur:cote ~largeur:cote ~marge tresse)
     | m ->
@@ -260,14 +264,14 @@ let film_tresse mode mot rendu =
               appelle im (k - debut) (total + 1 - debut)
             end);
         Js.string ""
-    | ("conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple") as mode ->
+    | ("conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_detendu_local" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple") as mode ->
         (* conforme_libre : les arcs ne passent plus par les points « fantômes » (les pieds sur la plus claire des deux lignes de
            construction pendant le raccord) ; sert au banc d'essai etude/lacets, pas à la page publique *)
         verifie_limites ~conforme:true tresse;
         let total = 1 + (nombre_images_conforme * List.length tresse) in
         let k = ref 0 in
         let anomalies =
-          Film_conforme.film ~souple:(mode = "conforme_souple") ~verifie:true ~sans_fantomes:(mode = "conforme_libre") ~libre:(mode = "conforme_libre") ~sans_maillage:(mode = "conforme_sans_maillage") ~satellites:(if mode = "conforme_satellites" then 8 else 0) ~detente:(mode = "conforme_detendu" || mode = "conforme_pur_detendu") ~pur:(mode = "conforme_pur" || mode = "conforme_pur_detendu") ~etude ~hauteur:cote ~largeur:cote ~marge
+          Film_conforme.film ~souple:(mode = "conforme_souple") ~verifie:true ~sans_fantomes:(mode = "conforme_libre") ~libre:(mode = "conforme_libre") ~sans_maillage:(mode = "conforme_sans_maillage") ~satellites:(if mode = "conforme_satellites" then 8 else 0) ~detente:(mode = "conforme_detendu" || mode = "conforme_detendu_local" || mode = "conforme_pur_detendu") ~detente_locale:(mode = "conforme_detendu_local") ~pur:(mode = "conforme_pur" || mode = "conforme_pur_detendu") ~etude ~hauteur:cote ~largeur:cote ~marge
             ~rendu:(fun im ->
               let image = image_conforme { x = marge; y = marge } im in
               if !k = 0 then ignore (avec_chapitres (chapitres_reguliers ~par_lettre:nombre_images_conforme (List.length tresse)) image);
@@ -394,7 +398,7 @@ let film_lettres_gen ~images ~verifie mode mot (lettres : float Js.js_array Js.t
     let nom = Js.to_string mode in
     let etude = String.ends_with ~suffix:"+etude" nom in
     let nom = if etude then String.sub nom 0 (String.length nom - 6) else nom in
-    if not (List.mem nom [ "conforme"; "conforme_libre"; "conforme_sans_maillage"; "conforme_satellites"; "conforme_detendu"; "conforme_pur"; "conforme_pur_detendu"; "conforme_souple" ]) then
+    if not (List.mem nom [ "conforme"; "conforme_libre"; "conforme_sans_maillage"; "conforme_satellites"; "conforme_detendu"; "conforme_detendu_local"; "conforme_pur"; "conforme_pur_detendu"; "conforme_souple" ]) then
       invalid_arg ("film_lettres : mode " ^ nom);
     verifie_limites ~conforme:true tresse;
     let lettres = List.sort compare (List.map int_of_float (Array.to_list (Js.to_array lettres))) in
@@ -405,7 +409,7 @@ let film_lettres_gen ~images ~verifie mode mot (lettres : float Js.js_array Js.t
     in
     let anomalies =
       Film_conforme.film ~images ~souple:(nom = "conforme_souple") ~verifie ~sans_fantomes:(nom = "conforme_libre") ~libre:(nom = "conforme_libre") ~sans_maillage:(nom = "conforme_sans_maillage")
-        ~satellites:(if nom = "conforme_satellites" then 8 else 0) ~detente:(nom = "conforme_detendu" || nom = "conforme_pur_detendu") ~pur:(nom = "conforme_pur" || nom = "conforme_pur_detendu") ~etude ~premiere ~lettres ~hauteur:cote ~largeur:cote ~marge
+        ~satellites:(if nom = "conforme_satellites" then 8 else 0) ~detente:(nom = "conforme_detendu" || nom = "conforme_detendu_local" || nom = "conforme_pur_detendu") ~detente_locale:(nom = "conforme_detendu_local") ~pur:(nom = "conforme_pur" || nom = "conforme_pur_detendu") ~etude ~premiere ~lettres ~hauteur:cote ~largeur:cote ~marge
         ~rendu:(fun im ->
           match !numeros with
           | k :: reste ->
@@ -451,7 +455,7 @@ let film mode mot rendu =
    rayon autour des trous lui est égal (le film de la triangulation resserre ses brins près des trous : à 2 écarts, la répulsion
    des trous poussait plusieurs couches de brins à la fois et pouvait en faire passer une par-dessus l'autre). Rend
    { lacets, croisements } (nombre de croisements entre lacets, comme la vérification du film). *)
-let detend ?(portee = Float.infinity) ?iterations ?pas (lacets : float Js.js_array Js.t Js.js_array Js.t) (trous : float Js.js_array Js.t) (clou : float Js.js_array Js.t) (force : float) (ecart : float) =
+let detend ?zone ?(portee = Float.infinity) ?iterations ?pas (lacets : float Js.js_array Js.t Js.js_array Js.t) (trous : float Js.js_array Js.t) (clou : float Js.js_array Js.t) (force : float) (ecart : float) =
   try
     let points (a : float Js.js_array Js.t) =
       let v = Js.to_array a in
@@ -463,7 +467,8 @@ let detend ?(portee = Float.infinity) ?iterations ?pas (lacets : float Js.js_arr
     let reglages = { reglages with Detente.portee } in
     let reglages = match iterations with Some n -> { reglages with Detente.iterations = n } | None -> reglages in
     let reglages = match pas with Some p -> { reglages with Detente.pas = p } | None -> reglages in
-    let sortie = Detente.detend ~reglages lignes (points trous) clou force in
+    let zone = Option.map (fun (z : float Js.js_array Js.t) -> let z = Js.to_array z in ({ x = z.(0); y = z.(1) }, { x = z.(2); y = z.(3) })) zone in
+    let sortie = Detente.detend ~reglages ?zone lignes (points trous) clou force in
     Js.Unsafe.obj
       [| ("lacets", Js.Unsafe.inject (Js.array (Array.of_list (List.map plat sortie))));
          ("croisements", Js.Unsafe.inject (Film_conforme.nb_croisements sortie clou)) |]
@@ -478,5 +483,7 @@ let () =
           ("film_lettres", Js.Unsafe.inject (Js.wrap_callback film_lettres));
           ("film_lettres_rapide", Js.Unsafe.inject (Js.wrap_callback film_lettres_rapide));
           ("detend", Js.Unsafe.inject (Js.wrap_callback (fun l t c f e -> detend l t c f e)));
+          (* la détente locale (banc d'essai) : zone = [ax, ay, bx, by], les deux trous qui tournent *)
+          ("detend_zone", Js.Unsafe.inject (Js.wrap_callback (fun l t c f z -> detend ~zone:z l t c f 0.)));
           ("sans_limites", Js.Unsafe.inject (Js.wrap_callback (fun (b : bool Js.t) -> limites_levees := Js.to_bool b)));
           ("detend_local", Js.Unsafe.inject (Js.wrap_callback (fun l t c f e p it pa -> detend ~portee:p ?iterations:(if it > 0. then Some (int_of_float it) else None) ?pas:(if pa > 0. then Some pa else None) l t c f e))) |])

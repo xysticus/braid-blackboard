@@ -167,6 +167,50 @@ let paires_proches xs ys lacet indice rayon ecart_indices =
     (Array.sub pi.donnees 0 pi.taille, Array.sub pj.donnees 0 pj.taille)
   end
 
+(* Comme [paires_proches], mais seulement les paires dont un point au moins est actif : on ne parcourt que les points actifs [actifs]
+   (indices croissants) ; une paire de deux points actifs est donnée une fois (i < j), une paire actif–fixe une fois aussi. *)
+let paires_proches_actives xs ys lacet indice rayon ecart_indices (est_actif : bool array) (actifs : int array) =
+  let n = Array.length xs in
+  if n = 0 || Array.length actifs = 0 then ([||], [||])
+  else begin
+    let minx = Array.fold_left Float.min infinity xs and miny = Array.fold_left Float.min infinity ys in
+    let cx = Array.map (fun x -> int_of_float ((x -. minx) /. rayon)) xs and cy = Array.map (fun y -> int_of_float ((y -. miny) /. rayon)) ys in
+    let gw = Array.fold_left max 0 cx + 1 and gh = Array.fold_left max 0 cy + 1 in
+    let tete = Array.make (gw * gh) (-1) and suivant = Array.make n (-1) in
+    for i = n - 1 downto 0 do
+      let c = (cy.(i) * gw) + cx.(i) in
+      suivant.(i) <- tete.(c);
+      tete.(c) <- i
+    done;
+    let pi = pile () and pj = pile () in
+    let r2 = rayon *. rayon in
+    Array.iter
+      (fun i ->
+        for dy = -1 to 1 do
+          let y = cy.(i) + dy in
+          if y >= 0 && y < gh then
+            for dx = -1 to 1 do
+              let x = cx.(i) + dx in
+              if x >= 0 && x < gw then begin
+                let j = ref tete.((y * gw) + x) in
+                while !j >= 0 do
+                  let jj = !j in
+                  if jj <> i && ((not est_actif.(jj)) || jj > i) then begin
+                    let ex = xs.(i) -. xs.(jj) and ey = ys.(i) -. ys.(jj) in
+                    if (ex *. ex) +. (ey *. ey) < r2 && not (lacet.(i) = lacet.(jj) && abs (indice.(i) - indice.(jj)) < ecart_indices) then begin
+                      empile pi (min i jj);
+                      empile pj (max i jj)
+                    end
+                  end;
+                  j := suivant.(jj)
+                done
+              end
+            done
+        done)
+      actifs;
+    (Array.sub pi.donnees 0 pi.taille, Array.sub pj.donnees 0 pj.taille)
+  end
+
 let clip a b v = Float.min b (Float.max a v)
 
 (* Les segments sa et sb (points sa, sa + 1 et sb, sb + 1) se croisent-ils ? *)
@@ -183,10 +227,27 @@ let segments_se_croisent (xs : float array) (ys : float array) sa sb =
 let longueur dx dy = Float.sqrt ((dx *. dx) +. (dy *. dy))
 
 (* Le dessin détendu ; [force] ∈ [0, 1] (0 : le dessin tel quel). *)
-let detend ?(reglages = defaut) (lignes : point array list) (trous : point array) (clou : point) force =
+(* La détente locale (zone) : pleine force à moins de [zone_pleine] écarts entre les deux trous qui tournent, éteinte à [zone_eteinte]. *)
+let zone_pleine = 1.
+let zone_eteinte = 2.5
+
+let detend ?(reglages = defaut) ?zone (lignes : point array list) (trous : point array) (clou : point) force =
   if force <= 0. then lignes
   else begin
     let r = reglages in
+    (* [zone] (a, b) : les deux trous qui tournent (essai du banc, 2026-11-30, idée de l'utilisateur : le reste du méandre n'a pas à bouger
+       quand deux trous de l'autre bout de l'axe tournent) ; la détente n'agit à pleine force qu'à moins de zone_pleine |ab| du segment
+       [a, b], s'éteint jusqu'à zone_eteinte |ab| et laisse le reste du dessin en place *)
+    let local =
+      match zone with
+      | None -> fun (_ : float) (_ : float) -> 1.
+      | Some ((a : point), (b : point)) ->
+          let g = longueur (b.x -. a.x) (b.y -. a.y) in
+          fun x y ->
+            let d = distance_segment a.x a.y b.x b.y x y in
+            let u = clip 0. 1. ((d -. (zone_pleine *. g)) /. ((zone_eteinte -. zone_pleine) *. g)) in
+            1. -. (u *. u *. (3. -. (2. *. u)))
+    in
     (* l'état : les points de tous les brins à la suite, et pour chaque brin ses bornes *)
     let xs = ref [||] and ys = ref [||] and lacet = ref [||] and indice = ref [||] and bornes = ref [||] in
     let installe brins =
@@ -210,7 +271,7 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
           let dx = p.x -. t.x and dy = p.y -. t.y in
           let d = longueur dx dy in
           if d < 2. *. barriere && d > 1e-9 then begin
-            let nouveau = d +. (force *. barriere *. (1. -. (d /. (2. *. barriere)))) in
+            let nouveau = d +. (force *. local p.x p.y *. barriere *. (1. -. (d /. (2. *. barriere)))) in
             { x = t.x +. (dx *. nouveau /. d); y = t.y +. (dy *. nouveau /. d) }
           end
           else p)
@@ -229,18 +290,34 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
        dans les paires de points cherchées jusqu'à cette distance. *)
     let rep_i = ref [||] and rep_j = ref [||] and cand_a = ref [||] and cand_b = ref [||] in
     let nb_brins = List.length lignes in
+    (* le poids local de chaque point (zone), recalculé avec les voisins : en 8 itérations, un point bouge d'au plus 8 pas_max *)
+    let poids_local = ref [||] in
+    (* Les points actifs peuvent bouger ; un point de poids local nul ne bouge jamais (il le resterait : la zone ne bouge pas pendant la
+       détente). Avec une zone, chaque passe ne parcourt que les points actifs (actifs) et les segments qui en ont un bout (segs_actifs) ;
+       les points fixes restent des obstacles (répulsion, barrière, croisements). Sans zone, tous les points sont actifs et les calculs
+       sont ceux d'avant, dans le même ordre. *)
+    let est_actif = ref [||] and actifs = ref [||] and segs_actifs = ref [||] in
     let cherche () =
       let marge_mvt = 16. *. r.pas_max in
       let xs_ = !xs and ys_ = !ys and bo = !bornes in
       let n = Array.length xs_ in
+      poids_local := (if zone = None then [||] else Array.init n (fun i -> local xs_.(i) ys_.(i)));
+      let existe = Array.make n true in
+      for k = 0 to nb_brins - 1 do existe.(bo.(k + 1) - 1) <- false done;
+      est_actif := (if zone = None then Array.make n true else Array.map (fun w -> w > 0.) !poids_local);
+      let ea = !est_actif in
+      actifs := Array.of_list (List.filter (fun i -> ea.(i)) (List.init n Fun.id));
+      let seg_actif = Array.init n (fun s -> existe.(s) && (ea.(s) || ea.(s + 1))) in
+      segs_actifs := Array.of_list (List.filter (fun s -> seg_actif.(s)) (List.init n Fun.id));
       (* les paires de répulsion : points à moins de ecart + 16 pas_max *)
-      let a, b = paires_proches xs_ ys_ !lacet !indice (r.ecart +. marge_mvt) ecart_indices in
+      let a, b =
+        if zone = None then paires_proches xs_ ys_ !lacet !indice (r.ecart +. marge_mvt) ecart_indices
+        else paires_proches_actives xs_ ys_ !lacet !indice (r.ecart +. marge_mvt) ecart_indices ea !actifs
+      in
       rep_i := a;
       rep_j := b;
       (* les paires de segments candidates au croisement : par une grille sur les milieux des segments (chaque paire n'y est vue
          qu'une fois). Deux segments à moins de lim_c ont leurs milieux à moins de lim_c + lmax (lmax : le plus long segment). *)
-      let existe = Array.make n true in
-      for k = 0 to nb_brins - 1 do existe.(bo.(k + 1) - 1) <- false done;
       let lim_c = marge_mvt +. 1. in
       let lmax = ref 0. in
       for i = 0 to n - 2 do
@@ -261,7 +338,10 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
             < lim_c)
         || segments_se_croisent xs_ ys_ sa sb
       in
-      let sa_s, sb_s = paires_proches xm ym !lacet !indice (lim_c +. !lmax +. 0.01) 2 in
+      let sa_s, sb_s =
+        if zone = None then paires_proches xm ym !lacet !indice (lim_c +. !lmax +. 0.01) 2
+        else paires_proches_actives xm ym !lacet !indice (lim_c +. !lmax +. 0.01) 2 seg_actif !segs_actifs
+      in
       let ca = pile () and cb = pile () in
       Array.iteri
         (fun q sa ->
@@ -276,14 +356,20 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
       let xs_ = !xs and ys_ = !ys and b = !bornes in
       let n = Array.length xs_ in
       let fx = Array.make n 0. and fy = Array.make n 0. in
-      let au_clou = Array.init n (fun i -> longueur (xs_.(i) -. clou.x) (ys_.(i) -. clou.y)) in
-      let loin_clou = Array.map (fun d -> d > 12.) au_clou in
-      let existe = Array.make n true in   (* le segment s (points s et s + 1) existe : s n'est pas le dernier point d'un brin *)
-      for k = 0 to nb_brins - 1 do existe.(b.(k + 1) - 1) <- false done;
+      (* la distance au clou, calculée une fois par point et par itération, et seulement pour les points dont on a besoin *)
+      let au_clou_ = Array.make n Float.nan in
+      let au_clou i =
+        let d = au_clou_.(i) in
+        if Float.is_nan d then begin let d = longueur (xs_.(i) -. clou.x) (ys_.(i) -. clou.y) in au_clou_.(i) <- d; d end else d
+      in
+      let loin_clou i = au_clou i > 12. in
+      let act = !actifs and act_seg = !segs_actifs in
+      (* le premier et le dernier point de chaque brin *)
+      let debut = Array.make n false and fin = Array.make n false in
+      for k = 0 to nb_brins - 1 do debut.(b.(k)) <- true; fin.(b.(k + 1) - 1) <- true done;
       (* la tension ; les bouts de chaque brin (au clou) sont leurs propres voisins *)
-      for k = 0 to nb_brins - 1 do
-        for i = b.(k) to b.(k + 1) - 1 do
-          let p = if i = b.(k) then i else i - 1 and s = if i = b.(k + 1) - 1 then i else i + 1 in
+      Array.iter (fun i ->
+          let p = if debut.(i) then i else i - 1 and s = if fin.(i) then i else i + 1 in
           (* la tension, partout ou seulement près des trous (portée) : plus loin, le lacet reste comme il est *)
           let poids =
             if r.portee = Float.infinity then 1.
@@ -294,16 +380,15 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
             end
           in
           fx.(i) <- poids *. r.tension *. (((xs_.(p) +. xs_.(s)) /. 2.) -. xs_.(i));
-          fy.(i) <- poids *. r.tension *. (((ys_.(p) +. ys_.(s)) /. 2.) -. ys_.(i))
-        done
-      done;
+          fy.(i) <- poids *. r.tension *. (((ys_.(p) +. ys_.(s)) /. 2.) -. ys_.(i)))
+        act;
       (* la répulsion entre brins, éteinte près du clou *)
       let ai = !rep_i and aj = !rep_j in
       for q = 0 to Array.length ai - 1 do
         let i = ai.(q) and j = aj.(q) in
         let dx = xs_.(i) -. xs_.(j) and dy = ys_.(i) -. ys_.(j) in
         let d = longueur dx dy in
-        let proche = Float.min au_clou.(i) au_clou.(j) in
+        let proche = Float.min (au_clou i) (au_clou j) in
         let ecart = r.ecart *. clip 0. 1. (proche /. r.rayon_clou) in
         if d < ecart && d > 1e-9 then begin
           let c = r.repulsion *. (ecart -. d) /. d /. 2. in
@@ -316,34 +401,32 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
       (* la répulsion des trous *)
       Array.iter
         (fun t ->
-          for i = 0 to n - 1 do
+          Array.iter (fun i ->
             let dx = xs_.(i) -. t.x and dy = ys_.(i) -. t.y in
             let d = longueur dx dy in
             if d < r.rayon_trou && d > 1e-9 then begin
               let c = r.repulsion *. (r.rayon_trou -. d) /. d in
               fx.(i) <- fx.(i) +. (c *. dx);
               fy.(i) <- fy.(i) +. (c *. dy)
-            end
-          done)
+            end) act)
         trous;
       (* l'intensité, éteinte près du clou ; le pas borné ; les bouts fixes *)
-      for i = 0 to n - 1 do
-        let calme = clip 0. 1. ((au_clou.(i) -. 10.) /. (r.calme_clou -. 10.)) in
-        let gx = fx.(i) *. force *. calme and gy = fy.(i) *. force *. calme in
+      Array.iter (fun i ->
+        let calme = clip 0. 1. ((au_clou i -. 10.) /. (r.calme_clou -. 10.)) in
+        let f = if zone = None then force *. calme else force *. calme *. !poids_local.(i) in
+        let gx = fx.(i) *. f and gy = fy.(i) *. f in
         let g = longueur gx gy in
         let gx, gy = if g > r.pas_max then (gx *. r.pas_max /. g, gy *. r.pas_max /. g) else (gx, gy) in
         fx.(i) <- gx;
-        fy.(i) <- gy
-      done;
+        fy.(i) <- gy) act;
       for k = 0 to nb_brins - 1 do
         fx.(b.(k)) <- 0.; fy.(b.(k)) <- 0.;
         fx.(b.(k + 1) - 1) <- 0.; fy.(b.(k + 1) - 1) <- 0.
       done;
       let avx = Array.copy xs_ and avy = Array.copy ys_ in
-      for i = 0 to n - 1 do
+      Array.iter (fun i ->
         xs_.(i) <- xs_.(i) +. fx.(i);
-        ys_.(i) <- ys_.(i) +. fy.(i)
-      done;
+        ys_.(i) <- ys_.(i) +. fy.(i)) act;
       (* la barrière des trous : un segment qui passerait plus près d'un trou que [barriere], en s'en rapprochant, reprend sa position
          d'avant (ses deux bouts). Revenir à une position juste ne peut ni croiser un brin voisin ni sauter le trou (pousser le segment
          le pouvait), et la distance d'un segment à un trou, une fois sous la barrière, ne diminue plus. On recommence tant qu'un
@@ -361,26 +444,22 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
         let retour = Array.make n false in
         Array.iter
           (fun t ->
-            for k = 0 to nb_brins - 1 do
-              for i = b.(k) to b.(k + 1) - 2 do
+            Array.iter (fun i ->
                 (* un segment (de longueur sous 2 pas) dont un bout est à plus de barriere + 2 pas du trou ne peut pas l'approcher *)
                 if longueur (xs_.(i) -. t.x) (ys_.(i) -. t.y) < barriere +. (2. *. r.pas) then
                 let dn = distance xs_ ys_ i t in
                 if dn < barriere && dn < distance avx avy i t -. 1e-12 then begin
                   retour.(i) <- true;
                   retour.(i + 1) <- true
-                end
-              done
-            done)
+                end) act_seg)
           trous;
         encore := false;
-        for i = 0 to n - 1 do
+        Array.iter (fun i ->
           if retour.(i) && (xs_.(i) <> avx.(i) || ys_.(i) <> avy.(i)) then begin
             xs_.(i) <- avx.(i);
             ys_.(i) <- avy.(i);
             encore := true
-          end
-        done
+          end) act
       done;
       (* pas de croisement entre brins : si un segment en croise un autre (d'un autre brin, ou un passage éloigné du même), les points
          des deux reprennent leur position d'avant ; le dessin de départ n'en a pas, il n'en aura donc jamais. Seules les paires de
@@ -393,7 +472,7 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
         let retour = Array.make n false in
         let trouve = ref false in
         let teste sa sb =
-          if loin_clou.(sa) && loin_clou.(sa + 1) && loin_clou.(sb) && loin_clou.(sb + 1) && segments_se_croisent xs_ ys_ sa sb then begin
+          if loin_clou sa && loin_clou (sa + 1) && loin_clou sb && loin_clou (sb + 1) && segments_se_croisent xs_ ys_ sa sb then begin
             retour.(sa) <- true; retour.(sa + 1) <- true; retour.(sb) <- true; retour.(sb + 1) <- true;
             trouve := true
           end
@@ -403,23 +482,19 @@ let detend ?(reglages = defaut) (lignes : point array list) (trous : point array
         done;
         encore := false;
         if !trouve then
-          for i = 0 to n - 1 do
+          Array.iter (fun i ->
             if retour.(i) && (xs_.(i) <> avx.(i) || ys_.(i) <> avy.(i)) then begin
               xs_.(i) <- avx.(i);
               ys_.(i) <- avy.(i);
               encore := true
-            end
-          done
+            end) act
       done;
       (* rééchantillonner pour garder des points réguliers *)
       (* toutes les 25 itérations, et dès qu'un segment dépasse 2 pas (les croisements sont bloqués plus loin, mais leur détection
          suppose des segments assez courts pour que leurs bouts soient dans les paires proches) *)
       let trop_long = ref false in
-      for k = 0 to nb_brins - 1 do
-        for i = b.(k) to b.(k + 1) - 2 do
-          if longueur (xs_.(i + 1) -. xs_.(i)) (ys_.(i + 1) -. ys_.(i)) > 2. *. r.pas then trop_long := true
-        done
-      done;
+      Array.iter (fun i ->
+          if longueur (xs_.(i + 1) -. xs_.(i)) (ys_.(i + 1) -. ys_.(i)) > 2. *. r.pas then trop_long := true) act_seg;
       if (it mod 25 = 24 || !trop_long) && it < r.iterations - 1 then begin
         let retouche_tout fusion =
           installe

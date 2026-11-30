@@ -50,7 +50,8 @@ function forceDetente(k) {
 // Ce worker calcule l'image clé de départ et rend les images à la page dans l'ordre.
 function filmReparti(mode, mot) {
   const detendu = mode.startsWith('conforme_detendu');
-  const base = mode.replace('conforme_detendu', 'conforme');
+  const locale = mode.startsWith('conforme_detendu_local');   // essai du banc : la détente seulement autour des deux trous qui tournent
+  const base = mode.replace(/conforme_detendu(_local)?/, 'conforme');
   const fixe = self.ardoise.statique(mode, mot);
   if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
   const image = enFloat32(fixe);
@@ -94,7 +95,7 @@ function filmReparti(mode, mot) {
       if (d.type === 'brute') {   // une image du raccord à détendre : au prochain auxiliaire, à tour de rôle
         brutes.set(d.k, d.image);
         aDetendre++;
-        aides[prochaine++ % nb].postMessage({ type: 'detend', k: d.k, lacets: d.image.lacets, trous: d.image.trous, clou: d.image.clou, force: forceDetente(d.k), ecart: 0 });
+        aides[prochaine++ % nb].postMessage({ type: 'detend', k: d.k, lacets: d.image.lacets, trous: d.image.trous, clou: d.image.clou, force: forceDetente(d.k), ecart: 0, zone: locale ? d.image.zone : null });
         return;
       }
       if (d.type === 'detendue') {
@@ -584,7 +585,7 @@ onmessage = (e) => {
     return;
   }
   if (d.type === 'detend') {   // un worker auxiliaire : la détente d'une image
-    const r = self.ardoise.detend(d.lacets, d.trous, d.clou, d.force, d.ecart || 0);
+    const r = d.zone ? self.ardoise.detend_zone(d.lacets, d.trous, d.clou, d.force, d.zone) : self.ardoise.detend(d.lacets, d.trous, d.clou, d.force, d.ecart || 0);
     postMessage({ type: 'detendue', k: d.k, lacets: r.lacets, croisements: r.croisements || 0, erreur: r.erreur });
     return;
   }
@@ -595,7 +596,7 @@ onmessage = (e) => {
     return;
   }
   const { mode, mot } = d;
-  if (/^conforme(_detendu|_souple)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
+  if (/^conforme(_detendu|_detendu_local|_souple)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
   if (mode === 'triangulation_envers') { filmEnvers(mot); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'curseurs') { demarreCurseurs(mot); return; }

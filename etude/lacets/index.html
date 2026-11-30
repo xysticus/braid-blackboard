@@ -75,6 +75,7 @@
       <label title="les arcs ne passent plus par les points fantômes (recalcule le film)"><input type="checkbox" id="c-libre"> arcs libres</label>
       <label title="le raccord par régions, sans maillage : images précalculées en Python (essai_regions.py exporte), seulement pour les mots dont le fichier est dans regions/"><input type="checkbox" id="c-regions" disabled> régions (précalculé)</label>
       <label title="la détente (flot de courbure contraint, module OCaml Detente). Lacets conformes : pendant le raccord, le film de la page publique (décoché : le film à maillage seul). Triangulation et diagramme : sur toutes les images, avec l'écart des brins du film (recalcule le film)"><input type="checkbox" id="c-detendu" checked> détendu</label>
+      <label title="essai : la détente seulement autour des deux trous qui tournent, le reste du méandre ne bouge pas (recalcule le film)"><input type="checkbox" id="c-locale"> locale</label>
       <label>ips
         <select id="vitesse"><option>2</option><option>5</option><option>12</option><option selected>25</option></select></label>
       <span id="compte-tangentes"></span>
