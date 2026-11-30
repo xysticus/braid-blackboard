@@ -124,9 +124,41 @@ let directions_au_clou film =
          let dir (t : point) = Float.rem (Float.atan2 (t.y -. clou.y) (t.x -. clou.x) -. (Float.pi /. 2.) +. (4. *. Float.pi)) (2. *. Float.pi) in
          [ (dir pts.(1), k, 0); (dir pts.(n - 2), k, 1) ]))
 
+(* La distance du point c au segment [a, b]. *)
+let distance_segment (a : point) (b : point) (c : point) =
+  let abx = b.x -. a.x and aby = b.y -. a.y in
+  let l2 = Float.max ((abx *. abx) +. (aby *. aby)) 1e-12 in
+  let u = Float.min 1. (Float.max 0. ((((c.x -. a.x) *. abx) +. ((c.y -. a.y) *. aby)) /. l2)) in
+  longueur_de { x = a.x +. (u *. abx); y = a.y +. (u *. aby) } c
+
+(* Le chemin tendu comme un fil entre des clous plantés ([obstacles] : (point, marge)) : depuis chaque point, on saute au point le plus loin
+   (parmi i + 1, puis des sauts de moitié en moitié depuis le bout) que l'on peut rejoindre en ligne droite, si ce raccourci passe à plus de sa
+   marge de chaque obstacle et ne fait le tour d'aucun (la boucle chemin + raccourci a un nombre d'enroulement nul autour de chacun). Deux
+   passes. Les enroulements nuls ne suffisent pas toujours (un chemin peut s'entortiller autour de deux trous) : le film vérifie les mots à la
+   fin et reprend le chemin entier s'il le faut. *)
+let tendre obstacles (pts : point array) =
+  let passe (pts : point array) =
+    let n = Array.length pts in
+    let permis i j =
+      j = i + 1
+      || List.for_all (fun ((o : point), marge) -> distance_segment pts.(i) pts.(j) o >= marge) obstacles
+         && (let boucle = Array.sub pts i (j - i + 1) in
+             List.for_all (fun (o, _) -> enroulement boucle o = 0) obstacles)
+    in
+    let r = ref [ pts.(0) ] and i = ref 0 in
+    while !i < n - 1 do
+      let rec cherche j = if j <= !i + 1 || permis !i j then max j (!i + 1) else cherche (!i + ((j - !i) / 2)) in
+      let j = cherche (n - 1) in
+      r := pts.(j) :: !r;
+      i := j
+    done;
+    Array.of_list (List.rev !r)
+  in
+  passe (passe pts)
+
 (* Un demi-tour : la lettre [sigma] ajoutée à gauche du suffixe [suffixe] (le film est dans l'état du suffixe). [cote] : de quel côté q passe.
    Rend le film à la fin et les images (film, écart) à rendre, ou None si un triangle se retourne. *)
-let demi_tour ~images ~cote film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
+let demi_tour ~images ~cote ~tendu film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
   let i = sigma.Tresses.indice in
   let nb = film.Film.nb_trous in
   let d_avant = film.Film.dispositions.(film.Film.etape) in
@@ -148,7 +180,18 @@ let demi_tour ~images ~cote film (sigma : Tresses.sigma Tresses.lettre) ~suffixe
   let ecart = d_avant.Film.ecart in
   (* le rayon de l'arc autour du clou, et le décalage du chemin de q : assez petits pour rester au-dessus du clou, dans l'angle vide *)
   let r0 = Float.min (3. *. ecart) (20. *. film.Film.largeur /. 400.) in
-  let c = Array.of_list (densifie 2. (chemin film ~i ~bout_i ~bout_j ~p ~q ~r0 ~sens_arc)) in
+  let brut = Array.of_list (chemin film ~i ~bout_i ~bout_j ~p ~q ~r0 ~sens_arc) in
+  (* [tendu] : le chemin tendu entre les autres trous et le clou, qu'il ne frôle pas *)
+  let brut =
+    if not tendu then brut
+    else begin
+      let clou = film.Film.maillage.Maillage.pos.(film.Film.clou) in
+      let marge = Float.min (0.6 *. ecart) (15. *. film.Film.largeur /. 400.) in
+      let obstacles = (clou, 0.8 *. r0) :: List.filter_map (fun j -> if j = a || j = b then None else Some (trous.(j), marge)) (List.init nb Fun.id) in
+      tendre obstacles brut
+    end
+  in
+  let c = Array.of_list (densifie 2. (Array.to_list brut)) in
   let n = Array.length c in
   let chemin_p = c and chemin_q = decale (cote *. Float.min (0.4 *. ecart) (0.4 *. r0)) (Array.init n (fun k -> c.(n - 1 - k))) in
   let y = p.y in
@@ -219,7 +262,11 @@ let echange_courbes film i =
 
 (* Le film : [rendu film ecart] à chaque image, 1 + images × longueur du mot ; rend le nombre de lettres où aucun côté ne redonne les mots
    attendus (le film continue alors avec le meilleur essai). *)
+(* Le nombre de lettres faites par le chemin tendu au dernier appel de [film] (les autres : par le chemin entier). *)
+let compte_tendus = ref 0
+
 let film ?(images = 48) ?(hauteur = 800.) ?(largeur = 800.) ~rendu tresse =
+  compte_tendus := 0;
   let nb = List.fold_left (fun m (l : Tresses.sigma Tresses.lettre) -> max m l.indice) 1 tresse + 1 in
   let base = Tresses.lettre_de_entier (nb - 1) in
   let depart = Film.cree ~hauteur ~largeur ~grossier:true [ base; { base with Tresses.signe = Tresses.Moins } ] in
@@ -232,12 +279,17 @@ let film ?(images = 48) ?(hauteur = 800.) ?(largeur = 800.) ~rendu tresse =
   for j = 0 to m - 1 do
     let sigma = lettres.(m - 1 - j) and suffixe = Array.to_list (Array.sub lettres (m - j) j) in
     let attendus = Array.to_list (Tresses.calcule_autofn_de_tresse ~nb_trous:nb (sigma :: suffixe)) in
-    let essais = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ~images ~cote !film sigma ~suffixe)) [ 1.; -1. ] in
+    let essais tendu = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ~images ~cote ~tendu !film sigma ~suffixe)) [ 1.; -1. ] in
     let juste (fin, _) =
       let i = sigma.Tresses.indice in
       List.find_opt (fun f -> Film.mots f = attendus) [ echange_courbes fin i; fin ]
     in
-    match List.find_map (fun (_, r) -> Option.map (fun f -> (f, snd r)) (juste r)) essais with
+    (* d'abord le chemin tendu ; s'il ne redonne pas les mots attendus, le chemin entier le long des lacets *)
+    let trouve essais = List.find_map (fun (_, r) -> Option.map (fun f -> (f, snd r)) (juste r)) essais in
+    let essais_tendus = essais true in
+    let resultat, essais = match trouve essais_tendus with Some r -> (Some r, essais_tendus) | None -> let e = essais false in (trouve e, e) in
+    if !compte_tendus >= 0 && Option.is_some (trouve essais_tendus) then incr compte_tendus;
+    match resultat with
     | Some (fin, rendus) -> List.iter (fun (f, e) -> rendu f e) rendus; film := fin
     | None -> (
         incr anomalies;

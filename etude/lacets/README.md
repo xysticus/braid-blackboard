@@ -254,3 +254,11 @@ retourne est coupé en deux, jusqu'à 12 fois. Mots justes à chaque lettre sur 
 `2 3 1 4 3 2`, `4 3 -1 -1 2 -4 1` et la tresse chargée ; les lignes brisées ne se croisent jamais ; seul l'arrondi des coudes se chevauche
 sur l'image où deux trous se croisent de près (2 croisements sur une image de `-1`). En JavaScript : 1,7 s pour `1 -2 1 4 5 4`, 2,5 s pour
 `4 3 -1 -1 2 -4 1`, 7,8 s pour la tresse chargée.
+
+**Le chemin tendu** (même jour, remarque de l'utilisateur : sur `1 -2 1 -2 1 -2 3 -1 2 3 1 1 2 3`, le film semblait « travailler pour rien »
+jusqu'à l'image 647). Le méandre se complique pourtant à chaque lettre (longueur des mots 4, 6, 8, 10, 22 … 108, 138) ; c'était le chemin des
+trous, tout le long des lacets jusqu'au clou et retour, qui cachait le petit enroulement ajouté. Le chemin est maintenant tendu comme un fil
+entre les autres trous et le clou (`Suffixes.tendre` : raccourcis en ligne droite qui passent à une marge des obstacles et n'en font le tour
+d'aucun, nombres d'enroulement nuls) : 10 382 px → 356 px pour la dernière lettre de cette tresse. Les enroulements nuls ne suffisant pas
+toujours, une lettre dont les mots relus sont faux reprend le chemin entier (4 lettres sur 14 sur cette tresse). 11 s en natif, 21 s en
+JavaScript pour ses 14 lettres.
