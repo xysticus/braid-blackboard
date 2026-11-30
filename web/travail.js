@@ -357,6 +357,25 @@ function prepareRetraction(mot) {   // le méandre de l'image n et les rubans (p
   return { fixe, rubans, trous, bouchon, lisse };
 }
 
+// Les images clés des suffixes (banc d'essai, 2026-11-30) : l'image j est le méandre des j dernières lettres du mot, comme les étapes de
+// calcule_autofn_de_tresse, qui lit le mot de droite à gauche (conjugaisons locales, ou mouvements de Hurwitz) ; l'image 0 est le méandre de
+// départ, la dernière celui du mot entier. Chaque suffixe est précédé de σ_N σ_N⁻¹ (N : le plus grand indice du mot), qui s'annule, pour garder
+// le nombre de trous du mot.
+function filmSuffixes(mot) {
+  const N = Math.max(...mot.map(Math.abs)), m = mot.length;
+  const fixe = self.ardoise.statique('conforme', mot);
+  if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
+  const image = enFloat32(fixe);
+  postMessage({ type: 'statique', image }, tampons(image));
+  for (let j = 0; j <= m; j++) {
+    const r = self.ardoise.statique('conforme', [N, -N].concat(mot.slice(m - j)));
+    if (r.erreur) { postMessage({ type: 'fini', message: r.erreur, erreur: true }); return; }
+    const f = enFloat32(r);
+    postMessage({ type: 'image', image: f, k: j, total: m + 1 }, tampons(f));
+  }
+  postMessage({ type: 'fini', message: '', erreur: false });
+}
+
 function filmRetraction(mot, graine, ordreMode) {   // ordreMode : « naturel » (défaut sans graine), « entiers » (lacets entiers dans un ordre tiré) ou « morceaux » (tirages par morceaux entrelacés)
   const prep = prepareRetraction(mot);
   if (prep.erreur) { postMessage({ type: 'fini', message: prep.erreur, erreur: true }); return; }
@@ -599,6 +618,7 @@ onmessage = (e) => {
   if (/^conforme(_detendu|_detendu_local|_souple)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
   if (mode === 'triangulation_envers') { filmEnvers(mot); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
+  if (mode === 'suffixes') { filmSuffixes(mot); return; }
   if (mode === 'curseurs') { demarreCurseurs(mot); return; }
   if (mode === 'triangulation_cordes') { filmCordes(mot); return; }
   if (mode === 'triangulation_cordes_locale') { filmCordes(mot, 100); return; }

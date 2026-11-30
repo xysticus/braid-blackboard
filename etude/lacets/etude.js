@@ -448,6 +448,13 @@ function descriptionImage(k) {
   return `lettre ${j + 1}/${etat.mot.length} (${nomLettre(etat.mot[j])}), pas ${m}/${N}` + (m === N ? ' : image clé' : '');
 }
 
+// Le film des suffixes : l'image k est le méandre des k dernières lettres du mot (voir filmSuffixes dans web/travail.js).
+function descriptionSuffixe(k) {
+  const m = etat.mot.length;
+  const ici = k === 0 ? 'aucune lettre : le méandre de départ' : `le méandre du suffixe ${etat.mot.slice(m - k).map(nomLettre).join(' ')} (${k > 1 ? `les ${k} dernières lettres` : 'la dernière lettre'})`;
+  return ici + (k < m ? ` ; l'image suivante ajoute ${nomLettre(etat.mot[m - k - 1])} à gauche` : ' : le mot entier');
+}
+
 function va(k) {
   k = Math.max(0, Math.min(etat.total - 1, Math.round(k)));
   etat.k = k;
@@ -456,7 +463,7 @@ function va(k) {
   $('curseur').value = String(k);
   $('numero').value = String(k + 1);
   const tPur = etat.pur && etat.film === 'conforme' ? ` · t = ${(k === 0 ? 0 : lisse((((k - 1) % IMAGES_PAR_LETTRE) + 1) / IMAGES_PAR_LETTRE)).toFixed(3)}` : '';   // le paramètre de la transformation (0 : état k, 1 : état k+1)
-  $('position').textContent = `image ${k + 1} / ${etat.total} · ${descriptionImage(k)}${tPur}`;
+  $('position').textContent = `image ${k + 1} / ${etat.total} · ${etat.film === 'suffixes' ? descriptionSuffixe(k) : descriptionImage(k)}${tPur}`;
   dessineTemoin(k);
   // le mot que les trous écrivent (film « rétractation ») : les lettres s'écrivent de gauche à droite, à mesure que le film est joué
   const lettres = etat.images[0] && etat.images[0].lettres;
@@ -1153,7 +1160,7 @@ function lance(mot) {
   toile.classList.toggle('libre', etat.film === 'libre');
   if (etat.film !== 'curseurs') etat.fantome = null;
   $('mot-titre').textContent = mot.map(nomLettre).join(' ');
-  $('film-titre').textContent = { conforme: 'Lacets conformes', triangulation: 'Triangulation', diagramme: 'Diagramme de courbes', curseurs: 'Curseurs', libre: 'Mouvement libre' }[etat.film] || 'Lacets';
+  $('film-titre').textContent = { conforme: 'Lacets conformes', triangulation: 'Triangulation', diagramme: 'Diagramme de courbes', curseurs: 'Curseurs', libre: 'Mouvement libre', suffixes: 'Images clés des suffixes' }[etat.film] || 'Lacets';
   if (etat.film === 'curseurs') { lanceCurseurs(mot); return; }
   if (etat.film === 'libre') { lanceLibre(); return; }
   if (etat.precalcule) {
@@ -1189,7 +1196,7 @@ function calcule(mot) {
       termine(d.message, (performance.now() - t0) / 1000);
     }
   };
-  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation') ? etat.film : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
+  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
   w.postMessage({ mode: (etat.pur ? (etat.detendu ? 'conforme_pur_detendu' : 'conforme_pur') : etat.souple ? 'conforme_souple' : etat.sansMaillage ? 'conforme_sans_maillage' : etat.satellites ? 'conforme_satellites' : etat.libre ? 'conforme_libre' : etat.detendu ? (etat.locale ? 'conforme_detendu_local' : 'conforme_detendu') : 'conforme') + (etat.etude && !etat.pur ? '+etude' : ''), mot });   // libre : les arcs ne passent plus par les fantômes (voir Raccord.lignes ~sans_fantomes)
 }
 
@@ -1237,6 +1244,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (q.has('graine')) { etat.graine = Number(q.get('graine')); $('graine').value = String(etat.graine); if (!q.has('ordre')) { etat.ordre = 'entiers'; $('ordre-mode').value = 'entiers'; } }
     $('graine').disabled = etat.ordre === 'naturel'; }
   if (new URLSearchParams(location.search).has('retractation')) { etat.film = 'retractation'; $('film').value = 'retractation'; }   // ?retractation : on tire sur les lacets
+  if (new URLSearchParams(location.search).has('suffixes')) { etat.film = 'suffixes'; $('film').value = 'suffixes'; }   // ?suffixes : les images clés des suffixes
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous
   if (new URLSearchParams(location.search).has('curseurs')) { etat.film = 'curseurs'; $('film').value = 'curseurs'; }   // ?curseurs : on fait coulisser les trous soi-même
   if (new URLSearchParams(location.search).has('locale')) { etat.locale = true; $('c-locale').checked = true; }   // ?locale : la détente locale

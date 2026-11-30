@@ -232,3 +232,13 @@ comme le film brut ; près des trous qui tournent, le dessin est celui de la dé
 croisements) sur `1 -2 1 4 5 4`, `1 -2 1 -2`, `2 3 1 4 3 2`, `4 3 -1 -1 2 -4 1`. La détente ne parcourt que les points qui peuvent bouger :
 dans Firefox (workers de la page), 5,9 s au lieu de 12,4 s pour `1 -2 1 4 5 4`, 8,7 s au lieu de 12,6 s pour `4 3 -1 -1 2 -4 1` ; rien à
 gagner sur `1 -2 1 -2`, où presque tout est près des trous qui tournent. Pas encore dans la page publique.
+
+## Les images clés des suffixes (2026-11-30)
+
+Question de l'utilisateur : `calcule_autofn_de_tresse` lit le mot de droite à gauche, par conjugaisons locales ; ont-elles un sens
+géométrique, pour avoir d'autres images clés ? Oui : après les j dernières lettres, on a l'automorphisme du **suffixe** de longueur j, et la
+conjugaison locale (wᵢ, wᵢ₊₁) → (wᵢ wᵢ₊₁ wᵢ⁻¹, wᵢ) est un mouvement de Hurwitz : un demi-tour le long de l'arc qui longe le lacet i jusque près
+du clou puis le lacet i+1 ; les deux trous au bout de ces lacets échangent leurs places en glissant le long de cet arc, le reste du méandre ne
+bouge pas (le film actuel, lui, ajoute les lettres à droite et fait tourner deux trous voisins sur l'axe). Film **« images clés des suffixes »**
+(`?suffixes`, `filmSuffixes` dans `web/travail.js`) : l'image k est le méandre conforme des k dernières lettres (précédées de σ_N σ_N⁻¹, qui
+s'annule, pour garder le nombre de trous), sans animation entre elles. Étape suivante possible : animer le demi-tour le long de l'arc.
