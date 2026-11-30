@@ -131,34 +131,88 @@ let distance_segment (a : point) (b : point) (c : point) =
   let u = Float.min 1. (Float.max 0. ((((c.x -. a.x) *. abx) +. ((c.y -. a.y) *. aby)) /. l2)) in
   longueur_de { x = a.x +. (u *. abx); y = a.y +. (u *. aby) } c
 
-(* Le chemin tendu comme un fil entre des clous plantés ([obstacles] : (point, marge)) : depuis chaque point, on saute au point le plus loin
-   (parmi i + 1, puis des sauts de moitié en moitié depuis le bout) que l'on peut rejoindre en ligne droite, si ce raccourci passe à plus de sa
-   marge de chaque obstacle et ne fait le tour d'aucun (la boucle chemin + raccourci a un nombre d'enroulement nul autour de chacun). Deux
-   passes. Les enroulements nuls ne suffisent pas toujours (un chemin peut s'entortiller autour de deux trous) : le film vérifie les mots à la
-   fin et reprend le chemin entier s'il le faut. *)
-let tendre obstacles (pts : point array) =
+(* Les segments [a, b] et [c, d] se coupent-ils (intérieurs, hors des bouts communs) ? *)
+let se_coupent (a : point) (b : point) (c : point) (d : point) =
+  let cote (p : point) (q : point) (r : point) = ((q.x -. p.x) *. (r.y -. p.y)) -. ((q.y -. p.y) *. (r.x -. p.x)) in
+  let d1 = cote c d a and d2 = cote c d b and d3 = cote a b c and d4 = cote a b d in
+  ((d1 > 0. && d2 < 0.) || (d1 < 0. && d2 > 0.)) && ((d3 > 0. && d4 < 0.) || (d3 < 0. && d4 > 0.))
+
+(* L'angle (signé, dans ]−π, π]) sous lequel on voit le segment [a, b] depuis o. *)
+let angle_vu (o : point) (a : point) (b : point) =
+  let ax = a.x -. o.x and ay = a.y -. o.y and bx = b.x -. o.x and by = b.y -. o.y in
+  Float.atan2 ((ax *. by) -. (ay *. bx)) ((ax *. bx) +. (ay *. by))
+
+(* Les passages d'un segment [a, b] au-dessus des obstacles : la demi-droite verticale qui monte de chaque obstacle (y vers le bas : y plus
+   petit) est coupée de gauche à droite (+ (o + 1)) ou de droite à gauche (− (o + 1)), dans l'ordre le long du segment. Ces demi-droites
+   découpent le plan privé des obstacles en une région simplement connexe : deux chemins de mêmes bouts sont équivalents (déformables l'un
+   en l'autre sans traverser d'obstacle) si et seulement si leurs suites de passages, simplifiées (o puis −o s'annulent), sont égales. *)
+let passages (obs : (point * float) array) (a : point) (b : point) =
+  let l = ref [] in
+  Array.iteri
+    (fun o ((c : point), _) ->
+      if (a.x < c.x) <> (b.x < c.x) then begin
+        let t = (c.x -. a.x) /. (b.x -. a.x) in
+        if a.y +. (t *. (b.y -. a.y)) < c.y then l := (t, if b.x > a.x then o + 1 else -(o + 1)) :: !l
+      end)
+    obs;
+  List.map snd (List.sort compare !l)
+
+(* La distance de deux segments (qui ne se coupent pas : sinon 0). *)
+let distance_segments (a : point) (b : point) (c : point) (d : point) =
+  if se_coupent a b c d then 0.
+  else Float.min (Float.min (distance_segment a b c) (distance_segment a b d)) (Float.min (distance_segment c d a) (distance_segment c d b))
+
+(* Le chemin tendu comme un fil entre des clous plantés ([obstacles] : (point, marge)) : depuis chaque point i, on saute au point j le plus loin
+   que l'on peut rejoindre en ligne droite, si ce raccourci passe à plus de sa marge de chaque obstacle et lui est équivalent : la suite
+   simplifiée des passages du morceau de i à j (tenue à jour de proche en proche, comme une pile) est celle du raccourci. Il doit aussi rester
+   à [ecartement] du reste du chemin : q suit le même chemin à l'envers, décalé ; si deux parties du chemin se touchaient (deux tours autour
+   du même trou, tendus à la même distance), p et q s'y frôleraient plus d'une fois, et chaque frôlement ajouterait un enroulement. Tous les j
+   sont essayés ; passes répétées tant que le chemin raccourcit. *)
+let tendre ?(passes = 4) ~ecartement obstacles (pts : point array) =
+  let obs = Array.of_list obstacles in
   let passe (pts : point array) =
     let n = Array.length pts in
-    let permis i j =
-      j = i + 1
-      || List.for_all (fun ((o : point), marge) -> distance_segment pts.(i) pts.(j) o >= marge) obstacles
-         && (let boucle = Array.sub pts i (j - i + 1) in
-             List.for_all (fun (o, _) -> enroulement boucle o = 0) obstacles)
-    in
     let r = ref [ pts.(0) ] and i = ref 0 in
     while !i < n - 1 do
-      let rec cherche j = if j <= !i + 1 || permis !i j then max j (!i + 1) else cherche (!i + ((j - !i) / 2)) in
-      let j = cherche (n - 1) in
-      r := pts.(j) :: !r;
-      i := j
+      let pile = ref [] and meilleur = ref (!i + 1) in
+      (* le raccourci de i à j reste-t-il à [ecartement] du chemin déjà tendu (sans son dernier segment) et de ce qui reste après j (sans le
+         segment qui part de j) ? *)
+      let ecarte j =
+        let a = pts.(!i) and b = pts.(j) in
+        let loin (u : point) (v : point) =
+          (* les boîtes d'abord : un segment loin de la boîte du raccourci est loin de lui *)
+          Float.max u.x v.x < Float.min a.x b.x -. ecartement || Float.min u.x v.x > Float.max a.x b.x +. ecartement
+          || Float.max u.y v.y < Float.min a.y b.y -. ecartement || Float.min u.y v.y > Float.max a.y b.y +. ecartement
+          || distance_segments a b u v >= ecartement
+        in
+        let rec deja = function u :: (v :: _ as reste) -> (match reste with [ _ ] -> true | _ -> loin u v && deja reste) | _ -> true in
+        let ok = ref (deja (List.rev !r)) and m = ref (j + 1) in
+        while !ok && !m <= n - 2 do if not (loin pts.(!m) pts.(!m + 1)) then ok := false; incr m done;
+        !ok
+      in
+      for j = !i + 1 to n - 1 do
+        (* la suite simplifiée des passages du chemin de i à j, à l'envers (le dernier passage en tête) *)
+        List.iter (fun l -> pile := (match !pile with h :: q when h = -l -> q | _ -> l :: !pile)) (passages obs pts.(j - 1) pts.(j));
+        if j > !i + 1
+           && Array.for_all (fun ((c : point), marge) -> distance_segment pts.(!i) pts.(j) c >= marge) obs
+           && List.rev !pile = passages obs pts.(!i) pts.(j)
+           && ecarte j
+        then meilleur := j
+      done;
+      r := pts.(!meilleur) :: !r;
+      i := !meilleur
     done;
     Array.of_list (List.rev !r)
   in
-  passe (passe pts)
+  let rec repete n pts = let q = passe pts in if n = 0 || Array.length q = Array.length pts then q else repete (n - 1) q in
+  repete (passes - 1) pts
+
+(* Le chemin tendu, ou le chemin entier le long des lacets (le film reprend le chemin entier si le tendu ne redonne pas les mots attendus). *)
+type tension = Tendu | Entier
 
 (* Un demi-tour : la lettre [sigma] ajoutée à gauche du suffixe [suffixe] (le film est dans l'état du suffixe). [cote] : de quel côté q passe.
    Rend le film à la fin et les images (film, écart) à rendre, ou None si un triangle se retourne. *)
-let demi_tour ~images ~cote ~tendu film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
+let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
   let i = sigma.Tresses.indice in
   let nb = film.Film.nb_trous in
   let d_avant = film.Film.dispositions.(film.Film.etape) in
@@ -181,14 +235,14 @@ let demi_tour ~images ~cote ~tendu film (sigma : Tresses.sigma Tresses.lettre) ~
   (* le rayon de l'arc autour du clou, et le décalage du chemin de q : assez petits pour rester au-dessus du clou, dans l'angle vide *)
   let r0 = Float.min (3. *. ecart) (20. *. film.Film.largeur /. 400.) in
   let brut = Array.of_list (chemin film ~i ~bout_i ~bout_j ~p ~q ~r0 ~sens_arc) in
-  (* [tendu] : le chemin tendu entre les autres trous et le clou, qu'il ne frôle pas *)
+  (* [tension] : le chemin tendu entre les autres trous et le clou, qu'il ne frôle pas *)
   let brut =
-    if not tendu then brut
+    if tension = Entier then brut
     else begin
       let clou = film.Film.maillage.Maillage.pos.(film.Film.clou) in
       let marge = Float.min (0.6 *. ecart) (15. *. film.Film.largeur /. 400.) in
       let obstacles = (clou, 0.8 *. r0) :: List.filter_map (fun j -> if j = a || j = b then None else Some (trous.(j), marge)) (List.init nb Fun.id) in
-      tendre obstacles brut
+      tendre ~ecartement:(2.5 *. Float.min (0.4 *. ecart) (0.4 *. r0)) obstacles brut
     end
   in
   let c = Array.of_list (densifie 2. (Array.to_list brut)) in
@@ -210,6 +264,9 @@ let demi_tour ~images ~cote ~tendu film (sigma : Tresses.sigma Tresses.lettre) ~
     else let w = lisse ((u -. u1) /. (1. -. u1)) in { x = depart_axe j +. (w *. (arrivee_axe j -. depart_axe j)); y }
   in
   let longueur = longueur +. glissement in
+  (* la vitesse constante : le nombre d'images est proportionnel au chemin (échange et glissement), entre 12 et 600 (seul un chemin entier de
+     secours, très long, est accéléré) *)
+  let images = max 12 (min 600 (int_of_float (Float.round (longueur /. vitesse)))) in
   let sous_pas = max (4 * images) (int_of_float (Float.ceil (longueur /. 1.5))) in
   let rendus = ref [] in
   (* un pas de u0 à u1 : les trous à leurs places de u1, puis Delaunay et un peu de tension ; si un triangle se retourne (deux trous qui
@@ -260,41 +317,49 @@ let echange_courbes film i =
   cs.(i) <- t;
   { film with Film.courbes = Array.to_list cs }
 
-(* Le film : [rendu film ecart] à chaque image, 1 + images × longueur du mot ; rend le nombre de lettres où aucun côté ne redonne les mots
+(* Le film : [rendu film ecart lettre pas nb] à chaque image (lettre : le nombre de lettres ajoutées, de 1 ; pas : le rang de l'image dans
+   la lettre, de 1 à nb ; l'image de départ : 0, 0, 0). Les trous vont à vitesse constante ([vitesse] pixels par image, 6 pour 800 de large
+   comme le film de la triangulation) : chaque lettre a un nombre d'images proportionnel à son chemin. Rend le nombre de lettres où aucun côté ne redonne les mots
    attendus (le film continue alors avec le meilleur essai). *)
 (* Le nombre de lettres faites par le chemin tendu au dernier appel de [film] (les autres : par le chemin entier). *)
 let compte_tendus = ref 0
 
-let film ?(images = 48) ?(hauteur = 800.) ?(largeur = 800.) ~rendu tresse =
+(* [tendu] (vrai par défaut) : les trous suivent d'abord le chemin tendu ; faux : toujours le chemin entier le long des lacets. *)
+let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ~rendu tresse =
+  let vitesse = match vitesse with Some v -> v | None -> Film.vitesse_par_defaut *. largeur /. 800. in
   compte_tendus := 0;
   let nb = List.fold_left (fun m (l : Tresses.sigma Tresses.lettre) -> max m l.indice) 1 tresse + 1 in
   let base = Tresses.lettre_de_entier (nb - 1) in
   let depart = Film.cree ~hauteur ~largeur ~grossier:true [ base; { base with Tresses.signe = Tresses.Moins } ] in
   let d0 = Film.disposition nb largeur (Tresses.etat_de_tresse ~nb_trous:nb []) in
   let depart = { depart with Film.dispositions = [| d0 |]; etape = 0 } in
-  rendu depart d0.Film.ecart;
+  rendu depart d0.Film.ecart 0 0 0;
   let lettres = Array.of_list tresse and m = List.length tresse in
   let anomalies = ref 0 in
   let film = ref depart in
+  let joue lettre rendus = let nb = List.length rendus in List.iteri (fun k (f, e) -> rendu f e lettre (k + 1) nb) rendus in
   for j = 0 to m - 1 do
     let sigma = lettres.(m - 1 - j) and suffixe = Array.to_list (Array.sub lettres (m - j) j) in
     let attendus = Array.to_list (Tresses.calcule_autofn_de_tresse ~nb_trous:nb (sigma :: suffixe)) in
-    let essais tendu = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ~images ~cote ~tendu !film sigma ~suffixe)) [ 1.; -1. ] in
+    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
     let juste (fin, _) =
       let i = sigma.Tresses.indice in
       List.find_opt (fun f -> Film.mots f = attendus) [ echange_courbes fin i; fin ]
     in
     (* d'abord le chemin tendu ; s'il ne redonne pas les mots attendus, le chemin entier le long des lacets *)
     let trouve essais = List.find_map (fun (_, r) -> Option.map (fun f -> (f, snd r)) (juste r)) essais in
-    let essais_tendus = essais true in
-    let resultat, essais = match trouve essais_tendus with Some r -> (Some r, essais_tendus) | None -> let e = essais false in (trouve e, e) in
-    if !compte_tendus >= 0 && Option.is_some (trouve essais_tendus) then incr compte_tendus;
+    (* le chemin tendu, puis le chemin entier : le premier dont les mots relus sont justes *)
+    let rec essaie = function
+      | [] -> (None, [])
+      | t :: reste -> let e = essais t in (match trouve e with Some r -> (if t <> Entier then incr compte_tendus); (Some r, e) | None -> if reste = [] then (None, e) else essaie reste)
+    in
+    let resultat, essais = essaie (if tendu then [ Tendu; Entier ] else [ Entier ]) in
     match resultat with
-    | Some (fin, rendus) -> List.iter (fun (f, e) -> rendu f e) rendus; film := fin
+    | Some (fin, rendus) -> joue (j + 1) rendus; film := fin
     | None -> (
         incr anomalies;
         match essais with
-        | (_, (fin, rendus)) :: _ -> List.iter (fun (f, e) -> rendu f e) rendus; film := echange_courbes fin sigma.Tresses.indice
+        | (_, (fin, rendus)) :: _ -> joue (j + 1) rendus; film := echange_courbes fin sigma.Tresses.indice
         | [] -> failwith "suffixes : un triangle se retourne des deux côtés")
   done;
   !anomalies

@@ -260,5 +260,16 @@ jusqu'à l'image 647). Le méandre se complique pourtant à chaque lettre (longu
 trous, tout le long des lacets jusqu'au clou et retour, qui cachait le petit enroulement ajouté. Le chemin est maintenant tendu comme un fil
 entre les autres trous et le clou (`Suffixes.tendre` : raccourcis en ligne droite qui passent à une marge des obstacles et n'en font le tour
 d'aucun, nombres d'enroulement nuls) : 10 382 px → 356 px pour la dernière lettre de cette tresse. Les enroulements nuls ne suffisant pas
-toujours, une lettre dont les mots relus sont faux reprend le chemin entier (4 lettres sur 14 sur cette tresse). 11 s en natif, 21 s en
+toujours, une lettre dont les mots relus sont faux reprend le chemin entier (4 lettres sur 14 sur cette tresse). Case **« chemin tendu »** (groupe « Suffixes animés », cochée par défaut ;
+`?entier` la décoche, mode `suffixes_anime_entier`) pour comparer avec le chemin entier.
+
+**Vitesse constante** (2026-12-01, demande de l'utilisateur : les dernières lettres, aux longs chemins, allaient bien plus vite que les
+premières). Chaque lettre a un nombre d'images proportionnel à son chemin (6 px par image pour 800 de large, comme la triangulation), entre 12
+et 600 ; chaque image porte sa lettre, son rang et le nombre d'images de la lettre (légende, sauts d'une lettre par Maj + flèche, progression
+du calcul par lettres). Le chemin tendu a été revu en route : le critère des enroulements nuls laissait passer des raccourcis qui passaient de
+l'autre côté du clou ; il est remplacé par un critère exact (la suite simplifiée des passages au-dessus des obstacles, sur les demi-droites
+verticales montantes, est la même pour le raccourci et le morceau qu'il remplace). Et le raccourci doit rester écarté du reste du chemin :
+sinon, deux tours autour du même trou se superposaient, et p et q s'y frôlaient plusieurs fois (enroulements en trop). Sur
+`1 -2 1 -2 1 -2 3 -1 2 3 1 1 2 3` : 13 lettres sur 14 par le chemin tendu, de 14 à 424 images par lettre, 2 419 images, 13,6 s en JavaScript ;
+la dernière lettre reprend le chemin entier (600 images, accélérée). 11 s en natif, 21 s en
 JavaScript pour ses 14 lettres.

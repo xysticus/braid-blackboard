@@ -455,14 +455,24 @@ function descriptionSuffixe(k) {
   return ici + (k < m ? ` ; l'image suivante ajoute ${nomLettre(etat.mot[m - k - 1])} à gauche` : ' : le mot entier');
 }
 
-// Le film des suffixes animés : 48 images par lettre ; pendant la lettre j (de 1), la lettre mot[m − j] s'ajoute à gauche du suffixe par un
-// demi-tour le long des lacets i et i + 1 (Suffixes dans ocaml/lib/suffixes.ml).
+// Le film des suffixes animés : les trous vont à vitesse constante, chaque lettre a donc son nombre d'images ; chaque image porte sa lettre
+// (le nombre de lettres ajoutées), son rang dans la lettre et le nombre d'images de la lettre (Suffixes dans ocaml/lib/suffixes.ml).
 function descriptionDemiTour(k) {
-  const m = etat.mot.length, j = Math.ceil(k / IMAGES_PAR_LETTRE);
-  if (k === 0) return 'aucune lettre : le méandre de départ';
-  const l = etat.mot[m - j], i = Math.abs(l), suffixe = etat.mot.slice(m - j + 1).map(nomLettre).join(' ');
-  const cle = k % IMAGES_PAR_LETTRE === 0;
-  return `${cle ? 'image clé : ' : ''}${nomLettre(l)} ${cle ? 'ajoutée' : 's\'ajoute'} à gauche de ${suffixe || '(rien)'} : demi-tour le long des lacets ${i} et ${i + 1}`;
+  const im = etat.images[k], m = etat.mot.length;
+  if (!im || !im.lettre) return 'aucune lettre : le méandre de départ';
+  const j = im.lettre, l = etat.mot[m - j], i = Math.abs(l), suffixe = etat.mot.slice(m - j + 1).map(nomLettre).join(' ');
+  const cle = im.pas === im.nb;
+  return `lettre ${j}/${m}, pas ${im.pas}/${im.nb} · ${cle ? 'image clé : ' : ''}${nomLettre(l)} ${cle ? 'ajoutée' : 's\'ajoute'} à gauche de ${suffixe || '(rien)'} : demi-tour le long des lacets ${i} et ${i + 1}`;
+}
+
+// Une lettre en avant ou en arrière : jusqu'à l'image clé suivante ou précédente (dans les films à nombre d'images variable par lettre, les
+// images portent leur rang « pas » et le nombre « nb » de leur lettre ; ailleurs, imagesParLettre images).
+function sauteLettre(sens) {
+  const cle = (im) => im && (!im.lettre || im.pas === im.nb);
+  if (etat.film !== 'suffixes_anime' || !etat.images.length) { pas(sens * imagesParLettre()); return; }
+  let k = etat.k + sens;
+  while (k > 0 && k < etat.total - 1 && !cle(etat.images[k])) k += sens;
+  arrete(); va(k);
 }
 
 function va(k) {
@@ -521,8 +531,8 @@ function brancheCommandes() {
   $('fin').onclick = () => { arrete(); va(etat.total - 1); };
   $('moins').onclick = () => pas(-1);
   $('plus').onclick = () => pas(1);
-  $('lettre-moins').onclick = () => pas(-imagesParLettre());
-  $('lettre-plus').onclick = () => pas(imagesParLettre());
+  $('lettre-moins').onclick = () => sauteLettre(-1);
+  $('lettre-plus').onclick = () => sauteLettre(1);
   $('joue').onclick = () => (etat.lecture ? arrete() : joue());
   $('curseur').oninput = (e) => { arrete(); va(Number(e.target.value)); };
   $('numero').onchange = (e) => { arrete(); va(Number(e.target.value) - 1); };
@@ -547,6 +557,7 @@ function brancheCommandes() {
   $('c-pointille').onchange = (e) => { etat.pointille = e.target.checked; redessine(); };
   $('film').onchange = (e) => { etat.film = e.target.value; etat.reprise = null; if (etat.precalcule) { $('c-raccord-maillage').checked = true; choisitRaccord('maillage', false); } metsAJourOptions(); lance(etat.mot); };   // lacets conformes ou triangulation
   $('c-detendu').onchange = (e) => { etat.detendu = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };
+  $('c-tendu').onchange = (e) => { etat.tendu = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // le chemin tendu des demi-tours
   $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
   // l'algorithme du raccord des lacets conformes : un seul à la fois (boutons radio)
@@ -554,9 +565,8 @@ function brancheCommandes() {
   $('vitesse').onchange = (e) => { etat.ips = Number(e.target.value); };
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input[type=text], input[type=number], select') || etat.images.length < 2) return;
-    const lettre = e.shiftKey ? imagesParLettre() : 1;
-    if (e.key === 'ArrowRight') { pas(lettre); e.preventDefault(); }
-    else if (e.key === 'ArrowLeft') { pas(-lettre); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { e.shiftKey ? sauteLettre(1) : pas(1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft') { e.shiftKey ? sauteLettre(-1) : pas(-1); e.preventDefault(); }
     else if (e.key === 'Home') { arrete(); va(0); e.preventDefault(); }
     else if (e.key === 'End') { arrete(); va(etat.total - 1); e.preventDefault(); }
     else if (e.key === ' ') { etat.lecture ? arrete() : joue(); e.preventDefault(); }
@@ -634,6 +644,7 @@ function metsAJourOptions() {
   // les deux groupes des lacets conformes ne se montrent qu'avec eux ; celui de la détente, que si l'une de ses cases joue
   $('groupe-infos').hidden = $('groupe-raccord').hidden = etat.film !== 'conforme';
   $('groupe-detente').hidden = !!indisponible('c-detendu') && !!indisponible('c-locale');
+  $('groupe-demitours').hidden = etat.film !== 'suffixes_anime';
   // le journal et la projection (plans w, chronologie) : seulement si la case « projection » est cochée et joue
   if (!etat.etude || indisponible('c-etude')) { $('projection').hidden = true; $('journal').hidden = true; }
   const r = indisponible('c-regions');
@@ -1199,14 +1210,16 @@ function calcule(mot) {
       etat.images.push(d.image);
       etat.total = d.total;
       const barre = $('etat-calcul').querySelector('progress');
-      if (barre) { barre.value = (d.k + 1) / d.total; $('etat-calcul').querySelector('span').textContent = `calcul : ${Math.round(100 * (d.k + 1) / d.total)} % (${duree((performance.now() - t0) / 1000)})`; }
+      // les suffixes animés : le nombre d'images n'est connu qu'à la fin, la progression se compte en lettres
+      const frac = etat.film === 'suffixes_anime' && d.image.lettre !== undefined ? (d.image.lettre - 1 + d.image.pas / Math.max(1, d.image.nb)) / etat.mot.length : (d.k + 1) / d.total;
+      if (barre) { barre.value = Math.max(0, Math.min(1, frac)); $('etat-calcul').querySelector('span').textContent = `calcul : ${Math.round(100 * Math.max(0, Math.min(1, frac)))} % (${duree((performance.now() - t0) / 1000)})`; }
       if (d.k === 0) { etat.vue = null; dessine(0); }
     } else if (d.type === 'fini') {
       if (d.erreur || etat.images.length < 2) { $('etat-calcul').innerHTML = `<span class="ko">${d.message || 'film indisponible'}</span>`; return; }
       termine(d.message, (performance.now() - t0) / 1000);
     }
   };
-  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film.startsWith('suffixes')) ? etat.film : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
+  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film === 'suffixes_anime' ? (etat.tendu === false ? 'suffixes_anime_entier' : 'suffixes_anime') : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
   w.postMessage({ mode: (etat.pur ? (etat.detendu ? 'conforme_pur_detendu' : 'conforme_pur') : etat.souple ? 'conforme_souple' : etat.sansMaillage ? 'conforme_sans_maillage' : etat.satellites ? 'conforme_satellites' : etat.libre ? 'conforme_libre' : etat.detendu ? (etat.locale ? 'conforme_detendu_local' : 'conforme_detendu') : 'conforme') + (etat.etude && !etat.pur ? '+etude' : ''), mot });   // libre : les arcs ne passent plus par les fantômes (voir Raccord.lignes ~sans_fantomes)
 }
 
@@ -1256,6 +1269,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (new URLSearchParams(location.search).has('retractation')) { etat.film = 'retractation'; $('film').value = 'retractation'; }   // ?retractation : on tire sur les lacets
   if (new URLSearchParams(location.search).has('suffixes')) { etat.film = 'suffixes'; $('film').value = 'suffixes'; }   // ?suffixes : les images clés des suffixes
   if (new URLSearchParams(location.search).has('demitours')) { etat.film = 'suffixes_anime'; $('film').value = 'suffixes_anime'; }   // ?demitours : les suffixes animés
+  if (new URLSearchParams(location.search).has('entier')) { etat.tendu = false; $('c-tendu').checked = false; }   // ?entier : les demi-tours sans le chemin tendu
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous
   if (new URLSearchParams(location.search).has('curseurs')) { etat.film = 'curseurs'; $('film').value = 'curseurs'; }   // ?curseurs : on fait coulisser les trous soi-même
   if (new URLSearchParams(location.search).has('locale')) { etat.locale = true; $('c-locale').checked = true; }   // ?locale : la détente locale

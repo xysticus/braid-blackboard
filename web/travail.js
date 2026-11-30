@@ -619,7 +619,7 @@ onmessage = (e) => {
   if (mode === 'triangulation_envers') { filmEnvers(mot); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'suffixes') { filmSuffixes(mot); return; }
-  if (mode === 'suffixes_anime') {   // banc d'essai : les demi-tours le long des lacets (Suffixes) ; pas d'image fixe à part
+  if (mode === 'suffixes_anime' || mode === 'suffixes_anime_entier') {   // banc d'essai : les demi-tours le long des lacets (Suffixes) ; _entier : sans le chemin tendu ; pas d'image fixe à part
     const message = self.ardoise.film(mode, mot, (im, k, total) => { const f = enFloat32(im); postMessage({ type: 'image', image: f, k, total }, tampons(f)); });
     postMessage({ type: 'fini', message, erreur: false });
     return;

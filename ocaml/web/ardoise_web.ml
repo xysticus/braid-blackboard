@@ -264,15 +264,19 @@ let film_tresse mode mot rendu =
               appelle im (k - debut) (total + 1 - debut)
             end);
         Js.string ""
-    | "suffixes_anime" ->
-        (* le banc d'essai : le mot lu de droite à gauche, chaque lettre ajoutée à gauche par un demi-tour le long de deux lacets (Suffixes) *)
+    | ("suffixes_anime" | "suffixes_anime_entier") as mode ->
+        (* le banc d'essai : le mot lu de droite à gauche, chaque lettre ajoutée à gauche par un demi-tour le long de deux lacets (Suffixes),
+           à vitesse constante : chaque image porte sa lettre, son rang dans la lettre et le nombre d'images de la lettre (le total n'est connu
+           qu'à la fin : [total] est une estimation, 48 images par lettre) *)
         verifie_limites ~conforme:true tresse;
         let total = 1 + (nombre_images_conforme * List.length tresse) in
         let k = ref 0 in
         let fausses =
-          Suffixes.film ~images:nombre_images_conforme ~hauteur:cote ~largeur:cote tresse ~rendu:(fun f e ->
+          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(mode = "suffixes_anime") tresse ~rendu:(fun f e lettre pas nb ->
               let im = image_triangulation f e in
-              if !k = 0 then ignore (avec_chapitres (chapitres_reguliers ~par_lettre:nombre_images_conforme (List.length tresse)) im);
+              Js.Unsafe.set im "lettre" lettre;
+              Js.Unsafe.set im "pas" pas;
+              Js.Unsafe.set im "nb" nb;
               appelle im !k total;
               incr k)
         in

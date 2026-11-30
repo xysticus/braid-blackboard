@@ -90,6 +90,10 @@
         <label title="essai : la projection conforme seule, sans maillage ni raccord : les pieds (points rouges) sont posés sur les lignes de construction, le départ sur L–A–B–R jusqu'à la verticale, l'arrivée sur L–B–A–R ensuite ; deux pieds consécutifs sont reliés par un arc de cercle de la bonne courbure, sans souci des tangentes ni des croisements (recalcule le film)"><input type="radio" name="raccord" value="pur" id="c-pur"> pur</label>
         <label title="le raccord par régions, sans maillage : images précalculées en Python (essai_regions.py exporte), seulement pour les mots dont le fichier est dans regions/"><input type="radio" name="raccord" value="regions" id="c-regions" disabled> régions (précalculé)</label>
       </fieldset>
+      <fieldset class="groupe" id="groupe-demitours">
+        <legend>Suffixes animés</legend>
+        <label title="les trous suivent le chemin tendu entre les autres trous et le clou ; décoché : le chemin entier, le long des lacets jusqu'au clou (recalcule le film)"><input type="checkbox" id="c-tendu" checked> chemin tendu</label>
+      </fieldset>
       <fieldset class="groupe" id="groupe-pur">
         <legend>Essai « pur »</legend>
         <label title="mode pur : le lacet qui se transforme de l'état k (plein) à l'état k+1 (pointillé) : chaque point suit son trajet, les points nés s'écartent de leur père, les bigones se rejoignent (trait épais, en couleur) ; décoché, plein et pointillé seuls"><input type="checkbox" id="c-morph" checked> transformation</label>
