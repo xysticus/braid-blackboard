@@ -192,7 +192,8 @@ plus) ; si la carte échoue, on recule de 30 %. `Conforme.cree ?jacobienne` réu
 Vérifié (mots relus, croisements, `Film_conforme.film ~verifie`) : aucune anomalie sur `-1`, `1 -2 1 -2`, `2 3 1 4 3 2`,
 `4 3 -1 -1 2 -4 1` ; plus grand déplacement entre deux images : 77 px sur `1 -2 1 -2` (71 px pour le film détendu), 110 px sur
 `4 3 -1 -1 2 -4 1` (134 px), 37 px sur `2 3 1 4 3 2` (avec les places réservées ; 84 et 122 px avant). En OCaml natif, avec les trapèzes : 3 à 12 s par mot (8,5 s pour `1 -2 1 -2`, 12 s pour `4 3 -1 -1 2 -4 1` ; deux fois plus
-quand les pieds de A–B étaient aussi des sommets), quelques dixièmes de seconde pour le film détendu.
+quand les pieds de A–B étaient aussi des sommets). Le film détendu de la page n'est pas plus rapide : 7,9 s pour `1 -2 1 -2`, 23 s pour
+`4 3 -1 -1 2 -4 1`, 118 s pour `1 -2 1 -2 1 -2 3 -1 2` en natif (mesures du 2026-11-30, `docs/page_web.md`).
 
 **Gauss–Jacobi (2026-11-30).** La carte de Newton calcule les longueurs des côtés par quadrature de Gauss–Jacobi (`Conforme.cotes_gj`, 8 nœuds
 par morceau) au lieu des trapèzes à 120 points, faux jusqu'à 22 % sur les petits côtés : 2,4 s pour `1 -2 1 -2`, 2,2 s pour `2 3 1 4 3 2`,
@@ -201,7 +202,12 @@ par morceau) au lieu des trapèzes à 120 points, faux jusqu'à 22 % sur les pet
 `4 3 -1 -1 2 -4 1`). Les distances entre antécédents se comptent depuis w_k, avec les écarts : comptées sur les positions w (voisines de 1000), les
 écarts de 1e-13 s'arrondissaient à 0 et la lettre 7 de la tresse chargée tournait sans fin (corrigé le même jour). Les antécédents justes s'entassent (écarts jusqu'à 1e-9) : seuil de Newton 1e-7 et pas
 raccourci tant que l'erreur ne baisse pas (sans cela, Newton oscille ou cale sur `1 -2 1 -2`). Le film conforme hors raccord souple garde les
-trapèzes, comme le Python. Essayés et abandonnés avant : la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul. Les repères du banc (points et tangentes sur les lignes de
+trapèzes, comme le Python. Essayés et abandonnés avant : la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul.
+
+**Images clés et interpolation (2026-11-30, abandonné, rien commité).** Le dessin souple toutes les N images seulement ; entre deux clés du même
+dessin, chaque point des lacets en ligne droite, plus une correction autour des trous, et l'image refaite si ses mots ou ses croisements sont faux.
+Au pas 2, 15 à 20 % de gagné ; au pas 4, plus lent, sauts jusqu'à 276 px et 2 anomalies sur `1 -2 1 -2`. Depuis Gauss–Jacobi, une image souple
+coûte quelques centièmes de seconde ; les chères (jusqu'à 0,44 s) sont au changement de dessin, qui doit rester une image clé. Les repères du banc (points et tangentes sur les lignes de
 construction) restent ceux des segments droits.
 
 Essai abandonné le même jour : des arcs d'ellipse (demi-ellipses sur la corde, puis ellipses dont le trou contourné est un foyer) avec

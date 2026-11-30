@@ -43,7 +43,7 @@ et entraîne les lacets.
    (`etude/lacets/README.md`, `docs/ocaml.md`). Juste sur les quatre mots essayés, sauts du même ordre que le film détendu ; 0,2 à 5 s
    par mot en natif (2026-11-29 : les pieds de A–B, qui ne bougent pas, ne sont plus des sommets ; 2026-11-30 : longueurs des côtés par
    Gauss–Jacobi, deux à quinze fois plus rapide ; la tresse chargée `1 -2 1 -2 1 -2 3 -1 2` en 117 s en natif, sans anomalie ; dans le banc, ses lettres sont réparties entre les workers). À décider : le
-   proposer dans la page (encore bien plus lent que le film détendu, quelques dixièmes de seconde par mot ; des pieds sur une courbe à peu de
-   sommets, essayés le 2026-11-30, ont été refusés), le détendre, l'essayer sur d'autres mots chargés. Essayés et abandonnés : des arcs d'ellipse
-   avec tassement des pieds (2026-11-29) ; pour aller plus vite, la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul
+   proposer dans la page (en natif, il est maintenant aussi rapide que le film détendu de la page, 8 à 23 s par mot et 118 s pour la tresse chargée ;
+   des pieds sur une courbe à peu de sommets, essayés le 2026-11-30, ont été refusés), le détendre, l'essayer sur d'autres mots chargés. Essayés et abandonnés : des arcs d'ellipse
+   avec tassement des pieds (2026-11-29) ; pour aller plus vite, la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul, le dessin souple aux seules images clés
    (2026-11-30).

@@ -24,6 +24,16 @@ en double précision pour être détendue à son tour par un auxiliaire (`ardois
 départ et rend les images dans l'ordre. Mêmes images qu'en un seul worker ; sur 12 cœurs, (σ₁σ₂⁻¹)³ en moins de 24 s et la tresse
 chargée en moins de 70 s (au lieu de 80 s et 4 min 45 en un seul worker).
 
+**Où passe le temps du film des lacets (mesures du 2026-11-30).** En natif : 7,9 s pour `1 -2 1 -2`, 14 s pour `2 3 1 4 3 2`, 23 s pour
+`4 3 -1 -1 2 -4 1`, 118 s pour `1 -2 1 -2 1 -2 3 -1 2` ; **la détente en fait 73 à 88 %**, le maillage du raccord 9 à 21 %, la carte conforme 0,5 à 3 %.
+Dans Firefox, un seul worker met environ deux fois le temps du natif (16 s et 47 s pour les deux premiers mots) ; node (le moteur de Chrome) est plus lent
+(18 s et 84 s). La détente fait 400 itérations sans converger (800 changent le dessin de 12 px) ; deux fois moins d'itérations, à tension (0,5, la
+limite de stabilité), répulsion et pas maximal doublés, donnent le même dessin à 0,5 px près, mais ne gagnent que 26 % (la recherche des voisins
+couvre une zone plus large) : pas adopté. **WebAssembly essayé et abandonné** : `wasm_of_ocaml` (6.5.0, avec `binaryen` du système ; celui d'opam,
+version 119, ne se lie pas avec un GCC récent), `(modes js wasm)` ; il faut alors convertir chaque nombre entre la page et OCaml
+(`Js.number_of_float`, `Js.float_of_number`, noms de champs en `Js.string`), sinon « illegal cast ». Films identiques ; deux à trois fois plus rapide
+dans node, mais **aucun gain dans Firefox** (15,4 s et 45,9 s), dont le JavaScript est déjà proche du WebAssembly.
+
 **La triangulation détendue (2026-11-22, tag v1.3) — remplacée le 2026-11-23 par le film à l'envers (voir ci-dessous).** La vue « triangulation » demandait `triangulation_detendu` : le film de la
 triangulation (calculé image après image, il dépend de son histoire) dont chaque image, et l'image fixe, est détendue avec l'écart de
 ses brins (`ardoise.detend`, 5ᵉ argument), répartie sur les workers auxiliaires. Plus long que la triangulation brute : environ une
