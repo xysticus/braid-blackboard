@@ -241,4 +241,16 @@ conjugaison locale (wᵢ, wᵢ₊₁) → (wᵢ wᵢ₊₁ wᵢ⁻¹, wᵢ) est 
 du clou puis le lacet i+1 ; les deux trous au bout de ces lacets échangent leurs places en glissant le long de cet arc, le reste du méandre ne
 bouge pas (le film actuel, lui, ajoute les lettres à droite et fait tourner deux trous voisins sur l'axe). Film **« images clés des suffixes »**
 (`?suffixes`, `filmSuffixes` dans `web/travail.js`) : l'image k est le méandre conforme des k dernières lettres (précédées de σ_N σ_N⁻¹, qui
-s'annule, pour garder le nombre de trous), sans animation entre elles. Étape suivante possible : animer le demi-tour le long de l'arc.
+s'annule, pour garder le nombre de trous), sans animation entre elles.
+
+**Les suffixes animés** (étape 2, film « suffixes animés : demi-tours le long des lacets », `?demitours`, `ocaml/lib/suffixes.ml`, mode
+`suffixes_anime`) : sur la triangulation mobile (maillage grossier du film de la triangulation, lacets rangés le long des arêtes : un trou qui
+bouge pousse les lacets, ne les traverse jamais). Pour chaque lettre σᵢ ajoutée à gauche, le trou p qu'entoure le lacet i longe ce lacet jusqu'à
+20 px du clou, contourne le clou par l'angle vide entre les lacets i et i + 1 (celui du dessus : celui du dessous ferait tourner les trous
+autour du clou), puis longe le lacet i + 1 jusqu'à la place de q ; q fait le chemin inverse, décalé d'un côté. Ensuite seulement, tous les
+trous glissent sur l'axe vers les places du nouvel état (mêlé à l'échange, ce glissement décidait du sens à la place du décalage). Le côté
+choisit σᵢ ou σᵢ⁻¹ : on essaie les deux et on garde celui dont les mots relus sont ceux de `calcule_autofn_de_tresse`. Un pas où un triangle se
+retourne est coupé en deux, jusqu'à 12 fois. Mots justes à chaque lettre sur `1`, `-1`, `1 2`, `-1 -2`, `1 -2 1 -2`, `1 -2 1 4 5 4`,
+`2 3 1 4 3 2`, `4 3 -1 -1 2 -4 1` et la tresse chargée ; les lignes brisées ne se croisent jamais ; seul l'arrondi des coudes se chevauche
+sur l'image où deux trous se croisent de près (2 croisements sur une image de `-1`). En JavaScript : 1,7 s pour `1 -2 1 4 5 4`, 2,5 s pour
+`4 3 -1 -1 2 -4 1`, 7,8 s pour la tresse chargée.

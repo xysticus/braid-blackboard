@@ -264,6 +264,19 @@ let film_tresse mode mot rendu =
               appelle im (k - debut) (total + 1 - debut)
             end);
         Js.string ""
+    | "suffixes_anime" ->
+        (* le banc d'essai : le mot lu de droite à gauche, chaque lettre ajoutée à gauche par un demi-tour le long de deux lacets (Suffixes) *)
+        verifie_limites ~conforme:true tresse;
+        let total = 1 + (nombre_images_conforme * List.length tresse) in
+        let k = ref 0 in
+        let fausses =
+          Suffixes.film ~images:nombre_images_conforme ~hauteur:cote ~largeur:cote tresse ~rendu:(fun f e ->
+              let im = image_triangulation f e in
+              if !k = 0 then ignore (avec_chapitres (chapitres_reguliers ~par_lettre:nombre_images_conforme (List.length tresse)) im);
+              appelle im !k total;
+              incr k)
+        in
+        Js.string (if fausses > 0 then Printf.sprintf "%d lettre(s) dont les mots relus ne sont pas ceux du calcul" fausses else "")
     | ("conforme" | "conforme_libre" | "conforme_sans_maillage" | "conforme_satellites" | "conforme_detendu" | "conforme_detendu_local" | "conforme_pur" | "conforme_pur_detendu" | "conforme_souple") as mode ->
         (* conforme_libre : les arcs ne passent plus par les points « fantômes » (les pieds sur la plus claire des deux lignes de
            construction pendant le raccord) ; sert au banc d'essai etude/lacets, pas à la page publique *)
