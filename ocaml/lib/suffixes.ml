@@ -168,8 +168,15 @@ let distance_segments (a : point) (b : point) (c : point) (d : point) =
    à [ecartement] du reste du chemin : q suit le même chemin à l'envers, décalé ; si deux parties du chemin se touchaient (deux tours autour
    du même trou, tendus à la même distance), p et q s'y frôleraient plus d'une fois, et chaque frôlement ajouterait un enroulement. Tous les j
    sont essayés ; passes répétées tant que le chemin raccourcit. *)
-let tendre ?(passes = 4) ~ecartement obstacles (pts : point array) =
+let tendre ?(passes = 4) ?(depart = -1) ?(arrivee = -1) ~ecartement obstacles (pts : point array) =
   let obs = Array.of_list obstacles in
+  (* [depart], [arrivee] : les indices (de 0) des obstacles où le chemin part et arrive (p et q) ; les tours autour d'eux, en tête et en
+     queue, ne comptent pas (un arc qui s'enroule autour de son bout se déroule en faisant tourner ce bout sur lui-même) *)
+  let sans_bouts debut fin mot =
+    let rec ote o = function l :: r when abs l = o + 1 -> ote o r | m -> m in
+    let mot = if debut then ote depart mot else mot in
+    if fin then List.rev (ote arrivee (List.rev mot)) else mot
+  in
   let passe (pts : point array) =
     let n = Array.length pts in
     let r = ref [ pts.(0) ] and i = ref 0 in
@@ -194,8 +201,9 @@ let tendre ?(passes = 4) ~ecartement obstacles (pts : point array) =
         (* la suite simplifiée des passages du chemin de i à j, à l'envers (le dernier passage en tête) *)
         List.iter (fun l -> pile := (match !pile with h :: q when h = -l -> q | _ -> l :: !pile)) (passages obs pts.(j - 1) pts.(j));
         if j > !i + 1
-           && Array.for_all (fun ((c : point), marge) -> distance_segment pts.(!i) pts.(j) c >= marge) obs
-           && List.rev !pile = passages obs pts.(!i) pts.(j)
+           && Array.for_all (fun ((c : point), marge) -> c = pts.(!i) || c = pts.(j) || distance_segment pts.(!i) pts.(j) c >= marge) obs
+           && (let debut = !i = 0 and fin = j = n - 1 in
+               sans_bouts debut fin (List.rev !pile) = sans_bouts debut fin (passages obs pts.(!i) pts.(j)))
            && ecarte j
         then meilleur := j
       done;
@@ -241,8 +249,11 @@ let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre
     else begin
       let clou = film.Film.maillage.Maillage.pos.(film.Film.clou) in
       let marge = Float.min (0.6 *. ecart) (15. *. film.Film.largeur /. 400.) in
-      let obstacles = (clou, 0.8 *. r0) :: List.filter_map (fun j -> if j = a || j = b then None else Some (trous.(j), marge)) (List.init nb Fun.id) in
-      tendre ~ecartement:(2.5 *. Float.min (0.4 *. ecart) (0.4 *. r0)) obstacles brut
+      (* les obstacles : le clou, les autres trous, et p et q eux-mêmes (les lacets i et i + 1 font des détours autour d'eux, que l'arc du
+         demi-tour garde : un chemin qui les perdrait ferait un autre demi-tour) ; la marge de p et de q ne compte pas pour les raccourcis qui
+         en partent ou y arrivent *)
+      let obstacles = (clou, 0.8 *. r0) :: List.map (fun j -> (trous.(j), marge)) (List.init nb Fun.id) in
+      tendre ~depart:(1 + a) ~arrivee:(1 + b) ~ecartement:(2.5 *. Float.min (0.4 *. ecart) (0.4 *. r0)) obstacles brut
     end
   in
   let c = Array.of_list (densifie 2. (Array.to_list brut)) in
@@ -264,9 +275,9 @@ let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre
     else let w = lisse ((u -. u1) /. (1. -. u1)) in { x = depart_axe j +. (w *. (arrivee_axe j -. depart_axe j)); y }
   in
   let longueur = longueur +. glissement in
-  (* la vitesse constante : le nombre d'images est proportionnel au chemin (échange et glissement), entre 12 et 600 (seul un chemin entier de
+  (* la vitesse constante : le nombre d'images est proportionnel au chemin (échange et glissement), entre 12 et 1000 (seul un chemin entier de
      secours, très long, est accéléré) *)
-  let images = max 12 (min 600 (int_of_float (Float.round (longueur /. vitesse)))) in
+  let images = max 12 (min 1000 (int_of_float (Float.round (longueur /. vitesse)))) in
   let sous_pas = max (4 * images) (int_of_float (Float.ceil (longueur /. 1.5))) in
   let rendus = ref [] in
   (* un pas de u0 à u1 : les trous à leurs places de u1, puis Delaunay et un peu de tension ; si un triangle se retourne (deux trous qui

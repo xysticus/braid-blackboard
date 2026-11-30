@@ -270,6 +270,14 @@ du calcul par lettres). Le chemin tendu a été revu en route : le critère des 
 l'autre côté du clou ; il est remplacé par un critère exact (la suite simplifiée des passages au-dessus des obstacles, sur les demi-droites
 verticales montantes, est la même pour le raccourci et le morceau qu'il remplace). Et le raccourci doit rester écarté du reste du chemin :
 sinon, deux tours autour du même trou se superposaient, et p et q s'y frôlaient plusieurs fois (enroulements en trop). Sur
-`1 -2 1 -2 1 -2 3 -1 2 3 1 1 2 3` : 13 lettres sur 14 par le chemin tendu, de 14 à 424 images par lettre, 2 419 images, 13,6 s en JavaScript ;
-la dernière lettre reprend le chemin entier (600 images, accélérée). 11 s en natif, 21 s en
+`1 -2 1 -2 1 -2 3 -1 2 3 1 1 2 3` : 13 lettres sur 14 par le chemin tendu ; la dernière reprenait le chemin entier.
+
+**Pourquoi la dernière lettre échouait** (même jour). Le mouvement des deux trous était propre (q tourne d'exactement ±π autour de p, jamais à
+moins de 89 px hors du milieu) et aucun lacet ne changeait de trou pendant la lettre. C'est le chemin tendu qui n'était pas le bon arc : les
+lacets i et i + 1 d'un méandre compliqué font des détours autour de p et de q eux-mêmes (passages du chemin entier :
+`p,2,1,q,-1,2,1,q,-1,-2,1,-q,-1,-2,1,-q,-1,-2,-p,2,1,q,-1,2,1,q`, du chemin tendu : `2,1`) ; sans p ni q, les deux se simplifient en `2,1`,
+mais l'arc du demi-tour garde ces détours. p et q sont maintenant des obstacles du chemin tendu ; seuls les tours autour de p au départ et de
+q à l'arrivée sont ignorés (un arc qui s'enroule autour de son bout se déroule en faisant tourner ce bout sur lui-même). Toutes les lettres
+passent alors par le chemin tendu (14 sur 14 sur cette tresse, 9 sur 9 sur la tresse chargée), mots justes sur dix mots ; le plafond monte à
+1 000 images pour qu'aucun chemin tendu ne soit accéléré (la dernière lettre : 4 515 px, 752 images). 11 s en natif, 21 s en
 JavaScript pour ses 14 lettres.
