@@ -213,3 +213,13 @@ construction) restent ceux des segments droits.
 Essai abandonné le même jour : des arcs d'ellipse (demi-ellipses sur la corde, puis ellipses dont le trou contourné est un foyer) avec
 tassement des pieds ; justes sur une lettre, faux sur les mots plus chargés (pieds écrasés contre les trous, descentes au clou qui se croisent).
 
+## La détente locale (2026-11-30)
+
+Remarque de l'utilisateur sur `1 -2 1 4 5 4` : pendant `4 5 4`, les croisements se font à droite, il y a la place, et pourtant la détente
+faisait bouger la gauche du méandre. Mesuré autour des trous 1 et 2 : 16 à 23 px au milieu de chaque raccord, quand le film brut ne les
+bouge pas (0,1 px). Case **« locale »** (`?locale`, mode `conforme_detendu_local`) : la détente n'agit qu'autour des deux trous qui tournent,
+à pleine force à moins d'un écart entre eux, éteinte à 2,5 écarts (`Detente.detend ?zone`, `docs/ocaml.md`). La gauche fait alors exactement
+comme le film brut ; près des trous qui tournent, le dessin est celui de la détente entière à 1 px près ; 0 anomalie (mots relus,
+croisements) sur `1 -2 1 4 5 4`, `1 -2 1 -2`, `2 3 1 4 3 2`, `4 3 -1 -1 2 -4 1`. La détente ne parcourt que les points qui peuvent bouger :
+dans Firefox (workers de la page), 5,9 s au lieu de 12,4 s pour `1 -2 1 4 5 4`, 8,7 s au lieu de 12,6 s pour `4 3 -1 -1 2 -4 1` ; rien à
+gagner sur `1 -2 1 -2`, où presque tout est près des trous qui tournent. Pas encore dans la page publique.

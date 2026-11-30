@@ -88,7 +88,8 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   et chaque pied va vers son partenaire dans l'autre dessin (`ocaml/lib/raccord_souple.ml`, partenaires par `Tresses.agit_origines` et `bigones`) ;
   juste sur les mots essayés ; longueurs des côtés par Gauss–Jacobi (`Conforme.cree ~jacobi`, 2026-11-30) : 0,2 à 5 s par mot en natif, deux à quinze fois plus vite
   qu'avec les trapèzes. Essai abandonné le
-  même jour : des arcs d'ellipse avec tassement des pieds. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` (déplacé le 2026-11-30 sur le correctif de Gauss–Jacobi, 8eddd83) = états du banc (non déployés), à ne pas confondre avec les `v1.N` déployables.
+  même jour : des arcs d'ellipse avec tassement des pieds. **La détente locale** (case « locale », `?locale`, mode `conforme_detendu_local`, 2026-11-30, idée de l'utilisateur) :
+  la détente seulement autour des deux trous qui tournent (`Detente.detend ?zone`), le reste du méandre ne bouge pas ; pas encore dans la page. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` (déplacé le 2026-11-30 sur le correctif de Gauss–Jacobi, 8eddd83) = états du banc (non déployés), à ne pas confondre avec les `v1.N` déployables.
 - `etude/3d/` : **banc d'essai de la vue 3D** (non déployé, `etude/3d/README.md`) : la tresse dans un cylindre, une tranche par lettre, WebGL 2
   sans dépendance (`vue3d.js`, réutilisable ; `page.js` pour le banc). De face : le diagramme ; de dessus : le film. **Le disque qui descend** porte le méandre à
   sa hauteur (`disque.js` : les images du film conforme détendu, calculées par `web/travail.js`, déformées par un homéomorphisme du plan pour que les trous

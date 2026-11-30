@@ -47,3 +47,7 @@ et entraîne les lacets.
    des pieds sur une courbe à peu de sommets, essayés le 2026-11-30, ont été refusés), le détendre, l'essayer sur d'autres mots chargés. Essayés et abandonnés : des arcs d'ellipse
    avec tassement des pieds (2026-11-29) ; pour aller plus vite, la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul, le dessin souple aux seules images clés
    (2026-11-30).
+9. **La détente locale (2026-11-30, idée de l'utilisateur, dans le banc, case « locale »).** La détente du film des lacets n'agit plus
+   qu'autour des deux trous qui tournent : le reste du méandre ne bouge pas, et le film va jusqu'à deux fois plus vite
+   (`etude/lacets/README.md`). À décider : l'adopter dans la page publique (mode `conforme_detendu_local` au lieu de `conforme_detendu`
+   dans `MODE_DE_CALCUL` de `web/ardoise.js`), puis redéployer.

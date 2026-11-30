@@ -54,6 +54,12 @@ par une grille sur les milieux des segments (chaque paire n'y est vue qu'une foi
 qu'eux ; la répulsion entre brins n'a plus que les paires à moins de `ecart + 16 pas_max`. Mêmes décisions qu'avant (le test contre le
 Python, qui teste toutes les paires, passe à 1e-6) ; image 769 de la triangulation de la chargée : 24 s → 3,6 s ; image 264 des lacets :
 3,9 s → 1,5 s. Pas de `Float.hypot` ni de `**` dans les boucles chaudes sous js_of_ocaml (lents), pas d'allocation de listes par paire.
+**La détente locale (2026-11-30, idée de l'utilisateur, banc d'essai seulement).** `Detente.detend ?zone:(a, b)`, a et b les deux trous
+qui tournent : la force est entière à moins de `zone_pleine` = 1 écart |ab| du segment [a, b], s'éteint jusqu'à `zone_eteinte` = 2,5 écarts
+(poids recalculé avec les voisins, toutes les 8 itérations) ; le reste du méandre ne bouge pas. Avec une zone, chaque passe ne parcourt que
+les points qui peuvent bouger et les segments qui en ont un bout (`paires_proches_actives` pour les voisins) ; les points fixes restent des
+obstacles (répulsion, barrière, croisements), les garanties sont les mêmes. Sans zone, le film est le même au bit près. `Film_conforme.film
+~detente_locale`, champ `zone` des images du raccord, mode `conforme_detendu_local` (`ardoise.detend_zone` pour les workers).
 La dilatation de départ laisse en place les bouts des courbes (2026-11-22, v1.4) : le diagramme de courbes est détendu lui aussi,
 ses arcs finissant sur un trou ou un point fixe ; vérifié (0 croisement, 0 trou ni point fixe traversé : l'arc d'origine suivi de
 l'arc détendu à l'envers n'entoure aucun obstacle).
