@@ -199,46 +199,51 @@ let gj b =
 
 (* ∫ |dz/dw| de w_k à w_k + sens d. Un premier morceau depuis w_k, de longueur au plus la moitié de la distance de w_k aux
    autres antécédents, par Gauss–Jacobi ; la suite par Gauss–Legendre, chaque morceau au plus aussi long que la distance de
-   son début au plus proche antécédent. *)
-let longueur_gj beta w k sens d =
-  let m = Array.length w in
-  let proche x sauf =
-    let r = ref infinity in
-    for j = 0 to m - 1 do if j <> sauf then r := Float.min !r (Float.abs (w.(j) -. x)) done;
-    !r
-  in
-  let integrand t =
-    let r = ref 1. in
-    for j = 0 to m - 1 do r := !r *. (Float.abs (t -. w.(j)) ** beta.(j)) done;
-    !r
-  in
-  let a = Float.min d (proche w.(k) k /. 2.) in
+   son début au plus proche antécédent. Tout se compte depuis w_k, avec les écarts : les antécédents s'entassent (écarts de
+   1e-13 et moins) et leurs positions w, voisines de 1000, n'ont pas assez de chiffres pour les distinguer (une distance
+   arrondie à 0 donnait des morceaux de longueur nulle, et une boucle sans fin). *)
+let longueur_gj beta ecarts k sens d =
+  let m = Array.length ecarts + 1 in
+  let rel = Array.make m 0. in
+  for j = k + 1 to m - 1 do rel.(j) <- rel.(j - 1) +. ecarts.(j - 1) done;
+  for j = k - 1 downto 0 do rel.(j) <- rel.(j + 1) -. ecarts.(j) done;
+  (* u : la distance parcourue depuis w_k ; le point est w_k + sens u *)
+  let distance u j = Float.abs ((sens *. u) -. rel.(j)) in
+  let proche u = let r = ref u in for j = 0 to m - 1 do if j <> k then r := Float.min !r (distance u j) done; !r in
+  let autres = ref infinity in
+  Array.iteri (fun j v -> if j <> k then autres := Float.min !autres (Float.abs v)) rel;
+  let a = Float.min d (!autres /. 2.) in
   let x, p = gj beta.(k) in
   let h = a /. 2. in
   let total = ref 0. in
   for i = 0 to noeuds_gj - 1 do
-    let t = w.(k) +. (sens *. h *. (1. +. x.(i))) in
+    let u = h *. (1. +. x.(i)) in
     let r = ref 1. in
-    for j = 0 to m - 1 do if j <> k then r := !r *. (Float.abs (t -. w.(j)) ** beta.(j)) done;
+    for j = 0 to m - 1 do if j <> k then r := !r *. (distance u j ** beta.(j)) done;
     total := !total +. (p.(i) *. !r)
   done;
   total := !total *. (h ** (1. +. beta.(k)));
   let xl, pl = Lazy.force gauss_legendre in
   let fait = ref a in
   while !fait < d do
-    let debut = w.(k) +. (sens *. !fait) in
-    let lg = Float.min (d -. !fait) (proche debut (-1)) in
+    let lg = Float.min (d -. !fait) (proche !fait) in
+    (* garde-fou : jamais de morceau trop court pour faire avancer [fait] *)
+    let lg = if lg <= 1e-12 *. d then d -. !fait else lg in
     let h = lg /. 2. in
     let s = ref 0. in
-    for i = 0 to noeuds_gj - 1 do s := !s +. (pl.(i) *. integrand (debut +. (sens *. h *. (1. +. xl.(i))))) done;
+    for i = 0 to noeuds_gj - 1 do
+      let u = !fait +. (h *. (1. +. xl.(i))) in
+      let r = ref (u ** beta.(k)) in
+      for j = 0 to m - 1 do if j <> k then r := !r *. (distance u j ** beta.(j)) done;
+      s := !s +. (pl.(i) *. !r)
+    done;
     total := !total +. (!s *. h);
     fait := !fait +. lg
   done;
   !total
 
 let cotes_gj beta ecarts =
-  let w = cumul_depuis_zero ecarts in
-  Array.mapi (fun k e -> longueur_gj beta w k 1. (e /. 2.) +. longueur_gj beta w (k + 1) (-1.) (e /. 2.)) ecarts
+  Array.mapi (fun k e -> longueur_gj beta ecarts k 1. (e /. 2.) +. longueur_gj beta ecarts (k + 1) (-1.) (e /. 2.)) ecarts
 
 let dernier a = a.(Array.length a - 1)
 

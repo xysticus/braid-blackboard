@@ -92,5 +92,6 @@ la recalcule que si l'erreur ne baisse plus de moitié (le temps du raccord soup
 `Conforme.cree ~jacobi:true` (le seul dessin souple s'en sert) calcule les longueurs des côtés par Gauss–Jacobi (`cotes_gj` : 8 nœuds par
 morceau, la singularité du sommet dans le poids, Gauss–Legendre par morceaux plus courts que leur distance aux autres antécédents), au lieu des
 trapèzes à 120 points (faux jusqu'à 22 % sur les petits côtés voisins d'antécédents serrés) ; les antécédents justes s'entassent (écarts jusqu'à
-1e-9) : seuil de Newton 1e-7 et pas raccourci tant que l'erreur ne baisse pas. 0,2 à 5 s par mot en natif (2,4 s pour `1 -2 1 -2`, 5,1 s pour
-`4 3 -1 -1 2 -4 1`, 41 s au lieu de 605 s pour la lettre 6 de `1 -2 1 -2 1 -2 3 -1 2`). Détail : `etude/lacets/README.md`.
+1e-9) : seuil de Newton 1e-7 et pas raccourci tant que l'erreur ne baisse pas. Les distances entre antécédents se comptent depuis w_k, avec les écarts
+(sur les positions w, des écarts de 1e-13 s'arrondissaient à 0 : boucle sans fin). 0,2 à 5 s par mot en natif (2,1 s pour `1 -2 1 -2`, 5,0 s pour
+`4 3 -1 -1 2 -4 1`), 117 s pour `1 -2 1 -2 1 -2 3 -1 2` (62 s au lieu de 605 s pour sa lettre 6, 18 s au lieu de 193 s pour la lettre 7). Détail : `etude/lacets/README.md`.

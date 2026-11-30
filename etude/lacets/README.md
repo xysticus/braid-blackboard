@@ -196,8 +196,10 @@ quand les pieds de A–B étaient aussi des sommets), quelques dixièmes de seco
 
 **Gauss–Jacobi (2026-11-30).** La carte de Newton calcule les longueurs des côtés par quadrature de Gauss–Jacobi (`Conforme.cotes_gj`, 8 nœuds
 par morceau) au lieu des trapèzes à 120 points, faux jusqu'à 22 % sur les petits côtés : 2,4 s pour `1 -2 1 -2`, 2,2 s pour `2 3 1 4 3 2`,
-5,1 s pour `4 3 -1 -1 2 -4 1`, 41 s au lieu de 605 s pour la lettre 6 de `1 -2 1 -2 1 -2 3 -1 2` ; aucune anomalie ; sauts égaux ou plus petits
-(84 px au lieu de 110 sur `4 3 -1 -1 2 -4 1`). Les antécédents justes s'entassent (écarts jusqu'à 1e-9) : seuil de Newton 1e-7 et pas
+5,0 s pour `4 3 -1 -1 2 -4 1` ; la tresse chargée `1 -2 1 -2 1 -2 3 -1 2` en 117 s, lettre par lettre 0,2 / 0,3 / 0,5 / 1,3 / 4,9 / 19 / 62 / 18 / 9 s
+(605 s et 193 s pour les lettres 6 et 7 avec les trapèzes) ; aucune anomalie ; sauts égaux ou plus petits (71 et 84 px au lieu de 110 et 84 sur
+`4 3 -1 -1 2 -4 1`). Les distances entre antécédents se comptent depuis w_k, avec les écarts : comptées sur les positions w (voisines de 1000), les
+écarts de 1e-13 s'arrondissaient à 0 et la lettre 7 de la tresse chargée tournait sans fin (corrigé le même jour). Les antécédents justes s'entassent (écarts jusqu'à 1e-9) : seuil de Newton 1e-7 et pas
 raccourci tant que l'erreur ne baisse pas (sans cela, Newton oscille ou cale sur `1 -2 1 -2`). Le film conforme hors raccord souple garde les
 trapèzes, comme le Python. Essayés et abandonnés avant : la méthode de Davis, des intégrales deux fois moins fines, la mémoire du recul. Les repères du banc (points et tangentes sur les lignes de
 construction) restent ceux des segments droits.
