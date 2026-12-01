@@ -325,3 +325,15 @@ Peu de coupes (1,6 à 3,2 par image), aucun croisement ; sur `1 -2 1 -2 1 -2 3 -
 gauche, les brins l'entourent à écart régulier. 11,7 s de calcul dans le banc au lieu de 2,7 s. Avec la détente : elle part de la ligne brisée d'après les coupes (demande de l'utilisateur : à la fin de
 `1 -2 1 -2 1 -2 3 -1 2`, les brins rouges et bleus de gauche se resserraient) ; les brins entourent alors le trou à écart régulier. Vérifié
 en natif sur trois mots, triangulation et suffixes animés : aucun croisement hors de l'éventail du clou, mots relus inchangés aux images clés.
+
+**Les retournements par traversées** (2026-12-01). Sur la tresse très lourde `1 -2 1 -2 1 -2 3 -1 2 3 1 1 2 3` (suffixes animés, détente,
+bissectrices, brins moyens), l'utilisateur voyait à l'image 3314 le lacet vert « casser » en haut à gauche. Vérifié en flottants : ni croisement
+ni enroulement changé (nombres d'enroulement de chaque lacet autour de chaque trou) ; au zoom × 60, les brins restent distincts mais à quelques
+centièmes de pixel : tout un faisceau longe une longue arête du maillage qu'il traverse en biais, la tension le tasse et la détente ne peut plus
+l'écarter. Case « retournements par traversées (très lent) » du groupe « Brins » (`?traversees`, suffixe `_traversees` du mode) pour les
+suffixes animés, la triangulation et la triangulation à l'envers : les arêtes sont aussi retournées pour que les brins en traversent moins
+(`Maillage.delaunay_par_traversees`, `Film.lettre ?par_traversees`, `Suffixes.film ?par_traversees`). Les faisceaux suivent alors les arêtes :
+l'utilisateur a vu le problème réglé. Juste (en natif sur la tresse lourde : aucune ligne brisée à croisement sur 3 820 images, enroulements
+identiques en fin de lettre, aucun croisement hors de l'éventail après la détente), mais très lent : 34 s au lieu de 10 s en natif (sans
+détente) ; dans le banc sur `1 -2 1 -2`, 33,9 s au lieu de 17,9 s (suffixes animés), 11,5 s au lieu de 7,4 s (triangulation). Le film change
+un peu (3 820 images au lieu de 3 649 : le maillage décide du chemin) ; en fin de lettre très chargée, les brins ondulent davantage.
