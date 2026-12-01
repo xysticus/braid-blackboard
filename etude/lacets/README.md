@@ -337,3 +337,31 @@ l'utilisateur a vu le problème réglé. Juste (en natif sur la tresse lourde : 
 identiques en fin de lettre, aucun croisement hors de l'éventail après la détente), mais très lent : 34 s au lieu de 10 s en natif (sans
 détente) ; dans le banc sur `1 -2 1 -2`, 33,9 s au lieu de 17,9 s (suffixes animés), 11,5 s au lieu de 7,4 s (triangulation). Le film change
 un peu (3 820 images au lieu de 3 649 : le maillage décide du chemin) ; en fin de lettre très chargée, les brins ondulent davantage.
+
+**La tension adaptée** (2026-12-01). D'où venait le goulet : le maillage garde ses 32 triangles du début à la fin d'un film, alors que
+les noeuds des brins sur les arêtes passent de 34 à 652 sur la tresse lourde (jusqu'à 59 brins sur une arête). Mesuré sans unité, en écarts
+de la tension : une arête est saturée quand elle porte plus de brins que sa longueur × le sinus de l'angle des brins ÷ l'écart ; la tension
+rétrécissait alors les écarts entre brins mais gardait aux bouts de l'arête une marge d'un écart (au plus 30 % de l'arête), et les brins
+s'entassaient au milieu (0,097 écart au lieu de 0,2 environ sur une arête de 0,9 écart à quatre brins). Case « tension adaptée » du groupe
+« Brins » (`?adapte`, suffixe `_adapte` du mode ; `Film.tend`, `Film.lettre` et `Suffixes.film ?adapte`, faux par défaut) : marges et écarts
+rétrécissent ensemble, les brins se répartissent sur toute l'arête. Pire écart doublé, plus de goulet à l'image 3314, même vitesse.
+
+**Bilan des mécanismes** (2026-12-01, question de l'utilisateur : « est-ce qu'on n'a pas des mécanismes en trop ? »). En natif, sur les neuf
+mots de vérification, suffixes animés et triangulation, quatre combinaisons (tension actuelle ou adaptée, avec ou sans bissectrices ; les
+retournements par traversées, trop lents, sont laissés de côté) ; mesures en écarts : écart minimal entre brins voisins sur les arêtes, images
+sous 0,5 écart, lignes brisées qui se croisent, et après la détente (une quarantaine d'images par film) distance minimale entre brins hors de
+l'éventail du clou.
+- La tension adaptée réduit les brins tassés partout (tresse lourde : 1 283 → 448 images sous 0,5 écart en suffixes animés, 32 → 0 en
+  triangulation) ; après la détente, l'effet est net pour les suffixes animés (distance minimale 0,001 → 0,79 écart sur
+  `1 -2 1 -2 1 -2 3 -1 2`, 0,06 → 0,50 sur la tresse lourde). Aucun coût, aucune ligne brisée qui se croise.
+- Les bissectrices n'améliorent pas ces mesures (elles créent de courtes arêtes près des trous), mais à l'œil elles restent utiles : à la fin
+  de `1 -2 1 -2 1 -2 3 -1 2` en triangulation, sans elles les brins rouges et bleus sont pincés contre le deuxième trou, même avec la tension
+  adaptée ; avec elles ils l'entourent régulièrement. Les deux se complètent (arêtes saturées / coins autour des trous). Leur coût (calcul
+  des lignes × 3 à 4) est négligeable devant la détente (tresse lourde en suffixes animés : 15 s contre une vingtaine de minutes en natif).
+- La détente reste indispensable (elle arrondit les brins et règle leur écart partout, pas seulement sur les arêtes). À 75 itérations au lieu
+  de 150 : distances presque identiques, 1,7 fois plus rapide, mais quelques images de plus avec un croisement ; piste à juger à l'œil.
+- **Combinaison conseillée** (indiquée dans le groupe « Brins ») : brins moyens, bissectrices et tension adaptée, avec la détente. Rien n'est
+  retiré du banc.
+- Restent ouverts, quelle que soit la combinaison : sur `1 -2 1 4 5 4`, 15 à 21 images dont la ligne brisée se croise à plus de 40 px du clou
+  (peut-être un éventail plus large avec six trous, non vérifié) ; en triangulation, sur les deux tresses les plus lourdes, deux brins presque
+  collés quelque part après la détente ; sur `4 3 -1 -1 2 -4 1`, distance minimale nulle ou presque dans toutes les combinaisons.

@@ -105,6 +105,7 @@
         <label title="essai : avant le dessin de chaque image, les angles de plus de 90° des éventails de triangles autour des trous sont coupés par leurs bissectrices, et les lacets y sont tendus (recalcule le film)"><input type="checkbox" id="c-bissect"> bissectrices</label>
         <label title="essai : les arêtes du maillage sont aussi retournées pour que les brins en traversent moins (les faisceaux suivent mieux les arêtes ; calcul trois fois plus long, voire davantage ; recalcule le film)"><input type="checkbox" id="c-traversees"> retournements par traversées (très lent)</label>
         <label title="essai : sur une arête du maillage trop courte pour ses brins, la tension les répartit régulièrement sur toute l'arête au lieu de les entasser entre deux marges fixes près des sommets (plus de faisceau pincé ; recalcule le film)"><input type="checkbox" id="c-adapte"> tension adaptée</label>
+        <span class="aide" title="bilan du 2026-12-01 sur neuf mots (etude/lacets/README.md) : la tension adaptée supprime les faisceaux tassés sans coûter de temps, les bissectrices rendent les brins réguliers autour des trous">Combinaison conseillée : brins moyens, bissectrices et tension adaptée (avec la détente).</span>
       </fieldset>
       <fieldset class="groupe" id="groupe-pur">
         <legend>Essai « pur »</legend>

@@ -115,7 +115,8 @@ images par lettre ; chaque image porte sa lettre, son rang et le nombre d'images
 sans chemin tendu ; autres options en suffixes du mode : `_marge`, chemin tendu à 1,2 écart des autres trous au lieu de 0,6 ; `_vif`, sans
 ralenti ; `_croisserre`, `_croislarge`, rayon du croisement × 0,6 ou × 1,6 ; `_brinsserre`, `_brinslarge`, écart des brins × 0,7 ou × 1,4 ;
 `_bissect`, bissectrices des angles obtus (`lib/bissectrices.ml`) ; `_traversees`, retournements par traversées, `Maillage.delaunay_par_traversees`,
-plus de goulet mais environ trois fois plus lent ; ces trois derniers aussi pour les films de la triangulation) de
+plus de goulet mais environ trois fois plus lent ; `_adapte`, tension adaptée, `Film.tend ?adapte` : sur une arête saturée, marges et écarts
+rétrécissent ensemble ; ces quatre derniers aussi pour les films de la triangulation ; combinaison conseillée : bissectrices et tension adaptée) de
 `ardoise_web.ml` ; la page du banc les détend image par image si la case « détendu » est cochée (mode `…_detendu`,
 `filmDetenduParImages` de `web/travail.js`), en partant de la ligne brisée de chaque image (`lacets_bruts`), sans croisement, plutôt que du
 dessin aux coudes arrondis, dont les arrondis peuvent se chevaucher. Détail : `etude/lacets/README.md`.
