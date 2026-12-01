@@ -93,10 +93,10 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   (2026-11-30 / 12-01, question de l'utilisateur sur les conjugaisons locales) : films « images clés des suffixes » (`?suffixes`) et « suffixes
   animés » (`?demitours`, `ocaml/lib/suffixes.ml`, mode `suffixes_anime`) : le mot lu de droite à gauche, chaque lettre un demi-tour le long de
   deux lacets (mouvement de Hurwitz) sur la triangulation mobile, chemin tendu, vitesse constante, croisement des deux trous par un demi-tour
-  au ralenti, détente image par image si « détendu » est coché ; cases « marge élargie » et « ralenti ». **Les options du banc** (2026-11-30) : groupes Dessin (tous les films), Détente, Informations et Algorithme du raccord (boutons radio,
+  au ralenti, détente image par image si « détendu » est coché ; cases « marge élargie » et « ralenti », menus « croisement » et « brins ». **Les options du banc** (2026-11-30) : groupes Dessin (tous les films), Détente, Informations et Algorithme du raccord (boutons radio,
   lacets conformes seulement), Essai « pur » ; un groupe ou une case qui ne joue pas est caché ou grisé (`indisponible` dans `etude.js`) ;
   50 ips ; durée du calcul affichée. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` (déplacé le 2026-11-30 sur le correctif de Gauss–Jacobi, 8eddd83),
-  `banc-nettoye` (le banc aux options rangées), `banc-suffixes` (les films des suffixes, b3ae969) = états du banc (non déployés sur GitHub Pages), à ne pas confondre avec les `v1.N` déployables.
+  `banc-nettoye` (le banc aux options rangées), `banc-suffixes` (les films des suffixes ; déplacé le 2026-12-01 sur le commit des menus « croisement » et « brins ») = états du banc (non déployés sur GitHub Pages), à ne pas confondre avec les `v1.N` déployables.
 - `etude/3d/` : **banc d'essai de la vue 3D** (non déployé, `etude/3d/README.md`) : la tresse dans un cylindre, une tranche par lettre, WebGL 2
   sans dépendance (`vue3d.js`, réutilisable ; `page.js` pour le banc). De face : le diagramme ; de dessus : le film. **Le disque qui descend** porte le méandre à
   sa hauteur (`disque.js` : les images du film conforme détendu, calculées par `web/travail.js`, déformées par un homéomorphisme du plan pour que les trous

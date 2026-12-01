@@ -56,6 +56,7 @@ et entraîne les lacets.
    le long des lacets i et i + 1. Deux films du banc : les images clés des suffixes (`?suffixes`), et les suffixes animés (`?demitours`,
    `ocaml/lib/suffixes.ml`) : sur la triangulation mobile, les deux trous s'échangent le long d'un chemin tendu (qui garde les détours des
    lacets autour des autres trous, du clou et des deux trous eux-mêmes), à vitesse constante, les deux trous se croisant par un demi-tour au
-   ralenti en un point dégagé ; options : détente image par image, marge élargie autour des autres trous, ralenti. Mots justes sur dix mots. Essayés et abandonnés (2026-12-01) : retrouver
+   ralenti en un point dégagé ; options : détente image par image, marge élargie autour des autres trous, ralenti, rayon du croisement et écart des
+   brins au choix. Mots justes sur dix mots. Essayés et abandonnés (2026-12-01) : retrouver
    des arcs pendant le mouvement (maillage fin, entraînement de disques, fondus avec les images clés conformes), des rayons réguliers autour
    des trous. À décider : en faire un film de la page.

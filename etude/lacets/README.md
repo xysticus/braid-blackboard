@@ -298,3 +298,13 @@ chemin tendu partout) ; **ralenti** (cochée ; `?vif` la décoche, mode `…_vif
 Essai abandonné le même jour : des **rayons réguliers** autour des trous (couper les triangles de l'éventail dont l'angle au trou est grand,
 puis tendre les lacets) ; coupés au côté opposé, les rayons longs faisaient onduler les lacets loin des trous ; coupés près du trou (un point
 sur la bissectrice), plus aucun croisement, mais des lacets plus anguleux (segments plus courts, donc congés plus petits).
+
+**Croisement et écart des brins au choix** (2026-12-01, demande de l'utilisateur). Deux menus du groupe « Suffixes animés », serré, moyen (le
+réglage d'avant) ou large : **croisement** (`?croisement=serre|large`, modes `…_croisserre`, `…_croislarge`) : le rayon du demi-tour des deux
+trous qui s'échangent × 0,6 ou × 1,6, borné par la place au point de rencontre ; **brins** (`?brins=serre|large`, `…_brinsserre`,
+`…_brinslarge`) : l'écart que la tension garde entre deux brins × 0,7 ou × 1,4 (la détente suit : 4,2, 6 ou 8,4 px). Mots justes et lignes
+brisées sans croisement pour chaque réglage. En réglant les deux sur « large », l'utilisateur a vu 38 croisements après la détente sur
+`1 -2 1 -2 1 -2 3 -1 2`, et un nœud à l'image 1725 : l'arrondi d'un brin y mordait de quelques dixièmes de pixel sur le capuchon d'un trou
+voisin, et la détente, qui suppose un dessin de départ sans croisement, nouait les deux brins. Chaque image des suffixes animés porte donc
+aussi sa ligne brisée (`lacets_bruts`), qui ne se croise jamais, et la détente part d'elle : plus aucun croisement (700 images examinées en
+natif ; dans le banc, 3 459 images détendues en 2 min 57 s).

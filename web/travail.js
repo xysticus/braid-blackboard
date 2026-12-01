@@ -178,7 +178,10 @@ function filmDetenduParImages(base, mot) {
   const message = self.ardoise.film(base, mot, (im, k, t) => {
     total = t;
     enAttente.set(k, im);
-    aides[envoyees % nb].postMessage({ type: 'detend', k, lacets: im.lacets, trous: obstacles(im), clou: im.clou, force: 1, ecart: im.ecart || 0 });
+    // les suffixes animés donnent aussi leur ligne brisée, sans croisement : la détente part d'elle (leurs coudes arrondis peuvent se chevaucher)
+    const depart = im.lacets_bruts || im.lacets;
+    delete im.lacets_bruts;
+    aides[envoyees % nb].postMessage({ type: 'detend', k, lacets: depart, trous: obstacles(im), clou: im.clou, force: 1, ecart: im.ecart || 0 });
     envoyees++;
   });
   messageFilm = message || '';

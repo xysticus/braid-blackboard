@@ -222,7 +222,9 @@ type tension = Tendu | Entier
    Rend le film à la fin et les images (film, écart) à rendre, ou None si un triangle se retourne. *)
 (* [marge_large] : le chemin tendu passe plus loin des autres trous (1,2 écart, au moins 16 px pour 800 de large, au lieu de 0,6 écart) ;
    [ralenti] : le demi-tour de p et q est joué environ trois fois plus lentement. *)
-let demi_tour ?(marge_large = false) ?(ralenti = true) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
+(* [croisement] : le rayon voulu du demi-tour de p et q (où ils se croisent) multiplié par ce facteur (0,6, 1 ou 1,6 dans le banc) ;
+   [brins] : l'écart que la tension garde entre deux brins, multiplié par ce facteur (0,7, 1 ou 1,4). *)
+let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brins = 1.) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
   let i = sigma.Tresses.indice in
   let nb = film.Film.nb_trous in
   let d_avant = film.Film.dispositions.(film.Film.etape) in
@@ -287,7 +289,7 @@ let demi_tour ?(marge_large = false) ?(ralenti = true) ~vitesse ~cote ~tension f
   done;
   let s_m = !s_m in
   let e800 = film.Film.largeur /. 800. in
-  let rho = Float.min (Float.max (2. *. ecart) (14. *. e800)) (40. *. e800) in
+  let rho = croisement *. Float.min (Float.max (2. *. ecart) (14. *. e800)) (40. *. e800) in
   let rho = Float.min rho (Float.min (0.7 *. degagement s_m) (0.45 *. Float.min s_m (l -. s_m))) in
   let pa = a_l (s_m -. rho) and qa = a_l (s_m +. rho) in
   let centre = { x = (pa.x +. qa.x) /. 2.; y = (pa.y +. qa.y) /. 2. } and r = longueur_de pa qa /. 2. in
@@ -335,7 +337,7 @@ let demi_tour ?(marge_large = false) ?(ralenti = true) ~vitesse ~cote ~tension f
     let m = Maillage.deplace film.Film.maillage pos in
     if Maillage.valide m then begin
       let maillage, courbes = Maillage.delaunay m film.Film.courbes in
-      let e = d_avant.Film.ecart +. (u1 *. (d_apres.Film.ecart -. d_avant.Film.ecart)) in
+      let e = brins *. (d_avant.Film.ecart +. (u1 *. (d_apres.Film.ecart -. d_avant.Film.ecart))) in
       Some (Film.tend { film with Film.maillage; courbes } 0.15 e)
     end
     else if profondeur >= 12 then None
@@ -350,7 +352,7 @@ let demi_tour ?(marge_large = false) ?(ralenti = true) ~vitesse ~cote ~tension f
       match avance film u0 u 0 with
       | None -> None
       | Some film ->
-        let e = d_avant.Film.ecart +. (u *. (d_apres.Film.ecart -. d_avant.Film.ecart)) in
+        let e = brins *. (d_avant.Film.ecart +. (u *. (d_apres.Film.ecart -. d_avant.Film.ecart))) in
         (* les images : aux sous-pas k = arrondi (f sous_pas / images), f = 1 .. images ; la dernière est la fin du demi-tour *)
         if List.length !rendus < images && k = int_of_float (Float.round (float (List.length !rendus + 1) *. float sous_pas /. float images)) then
           rendus := (film, e) :: !rendus;
@@ -383,7 +385,7 @@ let echange_courbes film i =
 let compte_tendus = ref 0
 
 (* [tendu] (vrai par défaut) : les trous suivent d'abord le chemin tendu ; faux : toujours le chemin entier le long des lacets. *)
-let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_large ?ralenti ~rendu tresse =
+let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_large ?ralenti ?croisement ?(brins = 1.) ~rendu tresse =
   let vitesse = match vitesse with Some v -> v | None -> Film.vitesse_par_defaut *. largeur /. 800. in
   compte_tendus := 0;
   let nb = List.fold_left (fun m (l : Tresses.sigma Tresses.lettre) -> max m l.indice) 1 tresse + 1 in
@@ -391,7 +393,9 @@ let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_lar
   let depart = Film.cree ~hauteur ~largeur ~grossier:true [ base; { base with Tresses.signe = Tresses.Moins } ] in
   let d0 = Film.disposition nb largeur (Tresses.etat_de_tresse ~nb_trous:nb []) in
   let depart = { depart with Film.dispositions = [| d0 |]; etape = 0 } in
-  rendu depart d0.Film.ecart 0 0 0;
+  (* l'écart des brins voulu dès la première image *)
+  let depart = if brins = 1. then depart else (let rec tend n f = if n = 0 then f else tend (n - 1) (Film.tend f 0.3 (brins *. d0.Film.ecart)) in tend 200 depart) in
+  rendu depart (brins *. d0.Film.ecart) 0 0 0;
   let lettres = Array.of_list tresse and m = List.length tresse in
   let anomalies = ref 0 in
   let film = ref depart in
@@ -399,7 +403,7 @@ let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_lar
   for j = 0 to m - 1 do
     let sigma = lettres.(m - 1 - j) and suffixe = Array.to_list (Array.sub lettres (m - j) j) in
     let attendus = Array.to_list (Tresses.calcule_autofn_de_tresse ~nb_trous:nb (sigma :: suffixe)) in
-    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
+    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ?croisement ~brins ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
     let juste (fin, _) =
       let i = sigma.Tresses.indice in
       List.find_opt (fun f -> Film.mots f = attendus) [ echange_courbes fin i; fin ]

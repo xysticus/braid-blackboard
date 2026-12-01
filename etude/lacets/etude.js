@@ -560,6 +560,8 @@ function brancheCommandes() {
   $('c-tendu').onchange = (e) => { etat.tendu = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // le chemin tendu des demi-tours
   $('c-marge').onchange = (e) => { etat.marge = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // la marge élargie autour des autres trous
   $('c-ralenti').onchange = (e) => { etat.ralenti = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // le ralenti du demi-tour
+  $('s-croisement').onchange = (e) => { etat.croisement = e.target.value; etat.reprise = etat.k; lance(etat.mot); };   // la distance des trous qui se croisent
+  $('s-brins').onchange = (e) => { etat.brins = e.target.value; etat.reprise = etat.k; lance(etat.mot); };   // l'écart des brins
   $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
   // l'algorithme du raccord des lacets conformes : un seul à la fois (boutons radio)
@@ -1221,7 +1223,7 @@ function calcule(mot) {
       termine(d.message, (performance.now() - t0) / 1000);
     }
   };
-  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film === 'suffixes_anime' ? 'suffixes_anime' + (etat.tendu === false ? '_entier' : '') + (etat.marge ? '_marge' : '') + (etat.ralenti === false ? '_vif' : '') + (etat.detendu ? '_detendu' : '') : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
+  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film === 'suffixes_anime' ? 'suffixes_anime' + (etat.tendu === false ? '_entier' : '') + (etat.marge ? '_marge' : '') + (etat.ralenti === false ? '_vif' : '') + (etat.croisement && etat.croisement !== 'moyen' ? '_crois' + etat.croisement : '') + (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat.brins : '') + (etat.detendu ? '_detendu' : '') : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
   w.postMessage({ mode: (etat.pur ? (etat.detendu ? 'conforme_pur_detendu' : 'conforme_pur') : etat.souple ? 'conforme_souple' : etat.sansMaillage ? 'conforme_sans_maillage' : etat.satellites ? 'conforme_satellites' : etat.libre ? 'conforme_libre' : etat.detendu ? (etat.locale ? 'conforme_detendu_local' : 'conforme_detendu') : 'conforme') + (etat.etude && !etat.pur ? '+etude' : ''), mot });   // libre : les arcs ne passent plus par les fantômes (voir Raccord.lignes ~sans_fantomes)
 }
 
@@ -1274,6 +1276,9 @@ window.addEventListener('DOMContentLoaded', () => {
   if (new URLSearchParams(location.search).has('entier')) { etat.tendu = false; $('c-tendu').checked = false; }   // ?entier : les demi-tours sans le chemin tendu
   if (new URLSearchParams(location.search).has('marge')) { etat.marge = true; $('c-marge').checked = true; }   // ?marge : la marge élargie
   if (new URLSearchParams(location.search).has('vif')) { etat.ralenti = false; $('c-ralenti').checked = false; }   // ?vif : sans ralenti
+  { const q = new URLSearchParams(location.search);   // ?croisement=serre|large, ?brins=serre|large
+    if (['serre', 'large'].includes(q.get('croisement'))) { etat.croisement = q.get('croisement'); $('s-croisement').value = etat.croisement; }
+    if (['serre', 'large'].includes(q.get('brins'))) { etat.brins = q.get('brins'); $('s-brins').value = etat.brins; } }
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous
   if (new URLSearchParams(location.search).has('curseurs')) { etat.film = 'curseurs'; $('film').value = 'curseurs'; }   // ?curseurs : on fait coulisser les trous soi-même
   if (new URLSearchParams(location.search).has('locale')) { etat.locale = true; $('c-locale').checked = true; }   // ?locale : la détente locale

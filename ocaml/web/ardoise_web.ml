@@ -272,11 +272,18 @@ let film_tresse mode mot rendu =
         let total = 1 + (nombre_images_conforme * List.length tresse) in
         let k = ref 0 in
         let fausses =
-          (* les options, en suffixes du mode : _entier (sans chemin tendu), _marge (marge élargie), _vif (sans ralenti) *)
+          (* les options, en suffixes du mode : _entier (sans chemin tendu), _marge (marge élargie), _vif (sans ralenti), _croiserre et
+             _croislarge (trous qui se croisent : rayon du demi-tour × 0,6 ou × 1,6), _brinsserre et _brinslarge (écart des brins × 0,7 ou × 1,4) *)
           let a o = List.mem o (String.split_on_char '_' mode) in
-          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) tresse
+          let croisement = if a "croisserre" then 0.6 else if a "croislarge" then 1.6 else 1. in
+          let brins = if a "brinsserre" then 0.7 else if a "brinslarge" then 1.4 else 1. in
+          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) ~croisement ~brins tresse
             ~rendu:(fun f e lettre pas nb ->
               let im = image_triangulation f e in
+              (* la détente du banc garde entre brins l'écart de l'image (6 px), à la même échelle ; elle part de la ligne brisée, qui ne se croise
+                 jamais (les coudes arrondis de deux brins voisins peuvent se chevaucher, et la détente nouait alors ces brins) *)
+              Js.Unsafe.set im "ecart" (Js.number_of_float (6. *. brins));
+              Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false f))));
               Js.Unsafe.set im "lettre" lettre;
               Js.Unsafe.set im "pas" pas;
               Js.Unsafe.set im "nb" nb;
