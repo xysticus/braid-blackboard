@@ -226,7 +226,7 @@ type tension = Tendu | Entier
    [brins] : l'écart que la tension garde entre deux brins, multiplié par ce facteur (0,7, 1 ou 1,4). *)
 (* [par_traversees] : les flips de [Maillage.delaunay_par_traversees] (une arête est aussi retournée si les brins la traversent moins après) :
    les faisceaux de brins suivent des arêtes qui mènent à leur trou au lieu de longer de longues arêtes qu'ils traversent en biais. *)
-let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brins = 1.) ?(par_traversees = false) ?(adapte = false) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
+let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brins = 1.) ?(par_traversees = false) ?(adapte = false) ?(prudent = false) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
   let i = sigma.Tresses.indice in
   let nb = film.Film.nb_trous in
   let d_avant = film.Film.dispositions.(film.Film.etape) in
@@ -291,8 +291,24 @@ let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brin
   done;
   let s_m = !s_m in
   let e800 = film.Film.largeur /. 800. in
-  let rho = croisement *. Float.min (Float.max (2. *. ecart) (14. *. e800)) (40. *. e800) in
-  let rho = Float.min rho (Float.min (0.7 *. degagement s_m) (0.45 *. Float.min s_m (l -. s_m))) in
+  (* le rayon du demi-tour : comme dans le film de la triangulation, la moitié de la distance de p à q (ils tournent sans se rapprocher
+     d'abord quand le chemin est direct), borné par la place autour (les autres trous, le clou) et par le chemin. (Avant : 14 à 40 px pour
+     800 de large et au plus 0,45 fois la moitié du chemin : deux trous voisins se rapprochaient jusqu'à 45 % de leur distance avant de
+     tourner, et se frôlaient alors qu'ils avaient de la place.) *)
+  let ancien = Float.min (croisement *. Float.min (Float.max (2. *. ecart) (14. *. e800)) (40. *. e800)) (Float.min (0.7 *. degagement s_m) (0.45 *. Float.min s_m (l -. s_m))) in
+  let marge_cercle = Float.max (2. *. ecart) (14. *. e800) in
+  (* le cercle du demi-tour pour un rayon voulu : sur un chemin courbe, son centre (milieu de la corde) s'écarte du chemin ; il doit rester à
+     [marge_cercle] des autres trous et du clou *)
+  let cercle rho = let pa = a_l (s_m -. rho) and qa = a_l (s_m +. rho) in
+    let c = { x = (pa.x +. qa.x) /. 2.; y = (pa.y +. qa.y) /. 2. } and r = longueur_de pa qa /. 2. in
+    List.for_all (fun o -> longueur_de o c -. r >= marge_cercle) autres
+    && c.x -. r >= marge_cercle && c.x +. r <= film.Film.largeur -. marge_cercle && c.y -. r >= marge_cercle && c.y +. r <= film.Film.hauteur -. marge_cercle in
+  let rho = croisement *. Float.max (longueur_de p q /. 2.) (14. *. e800) in
+  let rho = Float.min rho (Float.min (0.7 *. degagement s_m) (Float.min s_m (l -. s_m))) in
+  let rec reduit rho n = if rho <= ancien || n = 0 || cercle rho then Float.max rho ancien else reduit (0.85 *. rho) (n - 1) in
+  let rho = reduit rho 30 in
+  (* [prudent] : l'ancien rayon, si le demi-tour a échoué avec celui-ci *)
+  let rho = if prudent then ancien else rho in
   let pa = a_l (s_m -. rho) and qa = a_l (s_m +. rho) in
   let centre = { x = (pa.x +. qa.x) /. 2.; y = (pa.y +. qa.y) /. 2. } and r = longueur_de pa qa /. 2. in
   let angle0 = Float.atan2 (pa.y -. centre.y) (pa.x -. centre.x) in
@@ -405,7 +421,7 @@ let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_lar
   for j = 0 to m - 1 do
     let sigma = lettres.(m - 1 - j) and suffixe = Array.to_list (Array.sub lettres (m - j) j) in
     let attendus = Array.to_list (Tresses.calcule_autofn_de_tresse ~nb_trous:nb (sigma :: suffixe)) in
-    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ?croisement ~brins ?par_traversees ?adapte ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
+    let essais (tension, prudent) = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ?croisement ~brins ?par_traversees ?adapte ~prudent ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
     let juste (fin, _) =
       let i = sigma.Tresses.indice in
       List.find_opt (fun f -> Film.mots f = attendus) [ echange_courbes fin i; fin ]
@@ -415,9 +431,10 @@ let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_lar
     (* le chemin tendu, puis le chemin entier : le premier dont les mots relus sont justes *)
     let rec essaie = function
       | [] -> (None, [])
-      | t :: reste -> let e = essais t in (match trouve e with Some r -> (if t <> Entier then incr compte_tendus); (Some r, e) | None -> if reste = [] then (None, e) else essaie reste)
+      | t :: reste -> let e = essais t in (match trouve e with Some r -> (if fst t <> Entier then incr compte_tendus); (Some r, e) | None -> if reste = [] then (None, e) else essaie reste)
     in
-    let resultat, essais = essaie (if tendu then [ Tendu; Entier ] else [ Entier ]) in
+    (* chaque chemin avec le rayon du demi-tour, puis avec l'ancien rayon (prudent) *)
+    let resultat, essais = essaie (if tendu then [ (Tendu, false); (Tendu, true); (Entier, false); (Entier, true) ] else [ (Entier, false); (Entier, true) ]) in
     match resultat with
     | Some (fin, rendus) -> joue (j + 1) rendus; film := fin
     | None -> (

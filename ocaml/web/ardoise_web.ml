@@ -509,7 +509,8 @@ let film mode mot rendu =
    la page (décalées de la marge) conviennent. ecart : l'écart minimal entre brins (0 : les réglages de Detente.defaut, écart 6 px et 12 px autour des trous) ; sinon le
    rayon autour des trous lui est égal (le film de la triangulation resserre ses brins près des trous : à 2 écarts, la répulsion
    des trous poussait plusieurs couches de brins à la fois et pouvait en faire passer une par-dessus l'autre). Rend
-   { lacets, croisements } (nombre de croisements entre lacets, comme la vérification du film). *)
+   { lacets, croisements } (nombre de croisements entre lacets, hors de l'éventail du clou : la détente y fait converger les brins sur
+   une quarantaine de pixels, et ils s'y croisent forcément). *)
 let detend ?zone ?(portee = Float.infinity) ?iterations ?pas (lacets : float Js.js_array Js.t Js.js_array Js.t) (trous : float Js.js_array Js.t) (clou : float Js.js_array Js.t) (force : float) (ecart : float) =
   try
     let points (a : float Js.js_array Js.t) =
@@ -526,7 +527,7 @@ let detend ?zone ?(portee = Float.infinity) ?iterations ?pas (lacets : float Js.
     let sortie = Detente.detend ~reglages ?zone lignes (points trous) clou force in
     Js.Unsafe.obj
       [| ("lacets", Js.Unsafe.inject (Js.array (Array.of_list (List.map plat sortie))));
-         ("croisements", Js.Unsafe.inject (Film_conforme.nb_croisements sortie clou)) |]
+         ("croisements", Js.Unsafe.inject (Film_conforme.nb_croisements ~rayon:40. sortie clou)) |]
   with e -> Js.Unsafe.obj [| ("erreur", Js.Unsafe.inject (Js.string (message e))) |]
 
 let () =

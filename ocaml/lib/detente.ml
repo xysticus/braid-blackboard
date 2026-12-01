@@ -281,8 +281,8 @@ let detend ?(reglages = defaut) ?zone (lignes : point array list) (trous : point
     let lignes = List.map (fun l -> Array.mapi (fun i p -> if i = 0 || i = Array.length l - 1 then p else dilate p) l) lignes in
     installe (List.map (fun l -> reechantillonne r.pas (Array.map (fun p -> p.x) l) (Array.map (fun p -> p.y) l)) lignes);
     let ecart_indices = int_of_float (Float.ceil (2.5 *. r.ecart /. r.pas)) + 2 in
-    (* Deux listes, refaites toutes les 8 itérations (dans l'intervalle, deux points se rapprochent d'au plus 16 pas_max, un point
-       ne bougeant que de pas_max par itération) :
+    (* Deux listes, refaites dès qu'un point s'est éloigné de plus de 8 pas_max de sa place à la dernière recherche (dans l'intervalle,
+       deux points se rapprochent donc d'au plus 16 pas_max) :
        - rep : les paires de points à moins de ecart + 16 pas_max, que la répulsion entre brins parcourt ;
        - cand : les paires de segments (sa, sb) qui peuvent se croiser d'ici la prochaine recherche, c'est-à-dire à moins de
          16 pas_max + 1 l'un de l'autre (un croisement exige une distance nulle) ; l'anti-croisement ne teste que celles-là.
@@ -297,10 +297,14 @@ let detend ?(reglages = defaut) ?zone (lignes : point array list) (trous : point
        les points fixes restent des obstacles (répulsion, barrière, croisements). Sans zone, tous les points sont actifs et les calculs
        sont ceux d'avant, dans le même ordre. *)
     let est_actif = ref [||] and actifs = ref [||] and segs_actifs = ref [||] in
+    (* les positions à la dernière recherche *)
+    let ref_x = ref [||] and ref_y = ref [||] in
     let cherche () =
       let marge_mvt = 16. *. r.pas_max in
       let xs_ = !xs and ys_ = !ys and bo = !bornes in
       let n = Array.length xs_ in
+      ref_x := Array.copy xs_;
+      ref_y := Array.copy ys_;
       poids_local := (if zone = None then [||] else Array.init n (fun i -> local xs_.(i) ys_.(i)));
       let existe = Array.make n true in
       for k = 0 to nb_brins - 1 do existe.(bo.(k + 1) - 1) <- false done;
@@ -352,7 +356,23 @@ let detend ?(reglages = defaut) ?zone (lignes : point array list) (trous : point
       cand_b := Array.sub cb.donnees 0 cb.taille
     in
     for it = 0 to r.iterations - 1 do
-      if it mod 8 = 0 then cherche ();
+      (* la recherche des voisins est refaite dès qu'un point s'est éloigné de plus de 8 pas_max de sa place à la dernière recherche (deux
+         points se sont alors rapprochés d'au plus 16 pas_max, la marge des listes) ; avant (jusqu'au 2026-12-01) : toutes les 8
+         itérations, comme si chaque point avançait de pas_max à chaque fois, alors que presque tous bougent bien moins *)
+      let loin =
+        it = 0
+        ||
+        let xs_ = !xs and ys_ = !ys and rx = !ref_x and ry = !ref_y and lim = 8. *. r.pas_max in
+        let lim2 = lim *. lim and trouve = ref false and q = ref 0 and act = !actifs in
+        while (not !trouve) && !q < Array.length act do
+          let i = act.(!q) in
+          let dx = xs_.(i) -. rx.(i) and dy = ys_.(i) -. ry.(i) in
+          if (dx *. dx) +. (dy *. dy) > lim2 then trouve := true;
+          incr q
+        done;
+        !trouve
+      in
+      if loin then cherche ();
       let xs_ = !xs and ys_ = !ys and b = !bornes in
       let n = Array.length xs_ in
       let fx = Array.make n 0. and fy = Array.make n 0. in
@@ -463,7 +483,7 @@ let detend ?(reglages = defaut) ?zone (lignes : point array list) (trous : point
       done;
       (* pas de croisement entre brins : si un segment en croise un autre (d'un autre brin, ou un passage éloigné du même), les points
          des deux reprennent leur position d'avant ; le dessin de départ n'en a pas, il n'en aura donc jamais. Seules les paires de
-         segments candidates (cand, refaites toutes les 8 itérations) sont testées : les autres sont trop loin pour se croiser avant la
+         segments candidates (cand, refaites quand un point s'est éloigné de 8 pas_max) sont testées : les autres sont trop loin pour se croiser avant la
          prochaine recherche. *)
       let ca = !cand_a and cb = !cand_b in
       let encore = ref true and passes = ref 0 in
