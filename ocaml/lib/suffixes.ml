@@ -220,8 +220,8 @@ type tension = Tendu | Entier
 
 (* Un demi-tour : la lettre [sigma] ajoutée à gauche du suffixe [suffixe] (le film est dans l'état du suffixe). [cote] : de quel côté q passe.
    Rend le film à la fin et les images (film, écart) à rendre, ou None si un triangle se retourne. *)
-(* [marge_large] : le chemin tendu passe plus loin des autres trous (1,2 écart, au moins 16 px pour 800 de large, au lieu de 0,6 écart) ;
-   [ralenti] : le demi-tour de p et q est joué environ trois fois plus lentement. *)
+(* [marge_large] : le chemin tendu passe plus loin des autres trous (3 écarts, au moins 30 px pour 800 de large, au lieu de 2 écarts) ;
+   les chemins sont plus longs ; [ralenti] : le demi-tour de p et q est joué environ trois fois plus lentement. *)
 (* [croisement] : le rayon voulu du demi-tour de p et q (où ils se croisent) multiplié par ce facteur (0,6, 1 ou 1,6 dans le banc) ;
    [brins] : l'écart que la tension garde entre deux brins, multiplié par ce facteur (0,7, 1 ou 1,4). *)
 (* [par_traversees] : les flips de [Maillage.delaunay_par_traversees] (une arête est aussi retournée si les brins la traversent moins après) :
@@ -255,7 +255,10 @@ let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brin
     else begin
       let clou = film.Film.maillage.Maillage.pos.(film.Film.clou) in
       let marge =
-        if marge_large then Float.max (1.2 *. ecart) (16. *. film.Film.largeur /. 800.) else Float.min (0.6 *. ecart) (15. *. film.Film.largeur /. 400.)
+        (* deux écarts (20 px pour 800 de large) ; trois avec la marge élargie. (Avant le 2026-12-01 : 0,6 écart, 1,2 élargie : le chemin le plus
+           court frôlait les autres trous, et deux trous se croisaient à quelques pixels alors qu'ils avaient de la place ; à 3 ou 4 écarts par
+           défaut, les chemins, forcés autrement, se rapprochent ailleurs) *)
+        if marge_large then Float.max (3. *. ecart) (30. *. film.Film.largeur /. 800.) else Float.max (2. *. ecart) (20. *. film.Film.largeur /. 800.)
       in
       (* les obstacles : le clou, les autres trous, et p et q eux-mêmes (les lacets i et i + 1 font des détours autour d'eux, que l'arc du
          demi-tour garde : un chemin qui les perdrait ferait un autre demi-tour) ; la marge de p et de q ne compte pas pour les raccourcis qui

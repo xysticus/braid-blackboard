@@ -365,3 +365,25 @@ l'éventail du clou.
 - Restent ouverts, quelle que soit la combinaison : sur `1 -2 1 4 5 4`, 15 à 21 images dont la ligne brisée se croise à plus de 40 px du clou
   (peut-être un éventail plus large avec six trous, non vérifié) ; en triangulation, sur les deux tresses les plus lourdes, deux brins presque
   collés quelque part après la détente ; sur `4 3 -1 -1 2 -4 1`, distance minimale nulle ou presque dans toutes les combinaisons.
+
+**Rayon du croisement, compteur, détente plus rapide** (2026-12-01). Suffixes animés : le rayon du demi-tour des deux trous vise, comme dans
+le film de la triangulation, la moitié de leur distance, borné par la place autour et par le chemin, réduit tant que son cercle passe à moins
+de deux écarts (au moins 14 px) d'un autre trou, du clou ou d'un bord, jamais sous l'ancien rayon ; une lettre qui échoue est rejouée avec
+l'ancien. Le compteur de croisements après la détente écarte l'éventail du clou (40 px au lieu de 12) : les centaines de croisements signalés
+sur `1 -2 1 4 5 4` y étaient tous. Détente : la recherche des voisins est refaite quand un point s'est éloigné de 8 pas de sa place à la
+dernière recherche, et non plus toutes les 8 itérations : 1,4 à 1,6 fois plus rapide, mêmes garanties, même dessin.
+
+**Bissectrices corrigées et accélérées** (2026-12-01). Image 3812 de la tresse lourde (suffixes animés sans détente, bissectrices, tension
+adaptée) : des lacets partaient loin d'un coup pour une seule image. Une coupe dont le pied tombait tout près d'un bout du côté créait une
+arête minuscule, et la tension y envoyait les noeuds au loin. Les coupes à moins d'un écart d'un bout de côté sont refusées ; la tension qui
+suit ne touche que les arêtes proches d'un trou (`Film.tend ?aretes`), et refuse sur une arête tout déplacement de plus de deux écarts ; les
+passes s'arrêtent quand plus rien ne bouge (0,02 px). `Film.tend` lui-même est plus rapide (table des arêtes, comparaison explicite), aux
+mêmes résultats.
+
+**Marge du chemin tendu : deux écarts** (2026-12-02, question de l'utilisateur : « pourquoi les trous se passent si près ? »). Sur la tresse
+lourde, la lettre 13 fait un chemin de 2 729 px : en longeant à 0,6 écart les trous qu'il contourne, il les frôlait (9 px en brins larges).
+Le chemin tendu passe maintenant à deux écarts au moins des autres trous (au moins 20 px pour 800 de large), trois avec la marge élargie
+(au moins 30 px). Distance minimale entre deux trous, brins moyens / larges, avant → après : tresse lourde 6 / 9 → 12 / 12 px ;
+`1 -2 1 -2 1 -2 3 -1 2` 11 / 14 → 22 / 27 ; `1 -2 1 -2` 24 / 34 → 58 / 70 ; `1 -2 1 4 5 4` 21 / 37 → 41 / 56 ; `2 3 1 4 3 2` 20 / 22 → 46 / 53 ;
+`4 3 -1 -1 2 -4 1` 16 / 14 → 25 / 29. Trois ou quatre écarts par défaut font pire par endroits (les chemins se rapprochent ailleurs).
+Enroulements inchangés, aucune anomalie. Reste sur la tresse lourde un passage à 12 px à la dernière lettre, d'une autre cause.

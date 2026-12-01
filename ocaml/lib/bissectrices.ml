@@ -1,7 +1,8 @@
 (* Les bissectrices des angles obtus (banc d'essai, 2026-12-01, idée de l'utilisateur, après l'échec des rayons réguliers) : avant de dessiner une
    image d'un film de la triangulation, chaque triangle de l'éventail d'un trou dont l'angle au trou dépasse 90° est coupé par la bissectrice de
    cet angle, jusqu'au côté opposé ; les lacets gagnent un point sur la nouvelle arête (leur forme ne change pas), puis sont tendus, seulement sur
-   les arêtes qui passent à moins de trois écarts d'un trou (arête par arête : la tension garde l'ordre des points sur chaque arête). Le dessin
+   les arêtes qui passent à moins de trois écarts d'un trou (arête par arête : la tension garde l'ordre des points sur chaque arête), sans
+   qu'un point s'éloigne de plus de deux écarts de sa place d'après les coupes. Le dessin
    seulement : le film continue sur son maillage. *)
 
 open Triangulation
@@ -76,7 +77,7 @@ let coupe_cote m courbes u v (pm : point) =
   (m', List.map traite courbes)
 
 (* Le film aux angles obtus des éventails des trous coupés par leurs bissectrices, lacets tendus [passes] fois près des trous. *)
-let applique ?(passes = 30) (film : Film.t) ecart =
+let applique ?(passes = 30) ?(immobile = 0.02) (film : Film.t) ecart =
   let m = ref film.Film.maillage and courbes = ref film.Film.courbes in
   Array.iter
     (fun h ->
@@ -93,7 +94,14 @@ let applique ?(passes = 30) (film : Film.t) ecart =
                 let u, v = if a = h then (b, c) else if b = h then (a, c) else (a, b) in
                 let du = Geometrie.(pos.(u) -: pos.(h)) and dv = Geometrie.(pos.(v) -: pos.(h)) in
                 let ang = Float.abs (Float.atan2 (croix du dv) ((du.x *. dv.x) +. (du.y *. dv.y))) in
-                match acc with Some (g, _, _) when g >= ang -> acc | _ -> Some (ang, u, v)
+                (* pas de coupe dont le pied tomberait à moins d'un écart d'un bout du côté (u, v) : elle ferait un triangle effilé, que les
+                   lacets traversent presque parallèlement à ses longs côtés, et la tension les y ferait glisser au loin (le 2026-12-01, sur
+                   1 -2 1 -2 1 -2 3 -1 2 3 1 1 2 3, des lacets partaient vers le bord quand les deux trous qui se croisent se touchaient presque) *)
+                let lu = longueur_de pos.(h) pos.(u) and lv = longueur_de pos.(h) pos.(v) in
+                let cote = longueur_de pos.(u) pos.(v) in
+                let pied_u = cote *. lu /. (lu +. lv) in
+                if pied_u < ecart || cote -. pied_u < ecart then acc
+                else match acc with Some (g, _, _) when g >= ang -> acc | _ -> Some (ang, u, v)
               end)
             None (Maillage.triangles !m)
         in
@@ -111,19 +119,34 @@ let applique ?(passes = 30) (film : Film.t) ecart =
       done)
     film.Film.trous;
   let trous = Array.map (fun s -> !m.Maillage.pos.(s)) film.Film.trous in
-  let proche (f : Film.t) = function
-    | Sur_arete (e, _) ->
-        let u, v = (e :> int * int) in
-        let pos = f.Film.maillage.Maillage.pos in
-        Array.exists (fun t -> distance_segment pos.(u) pos.(v) t < 3. *. ecart) trous
-    | Sommet _ -> false
-  in
+  (* les arêtes qui passent à moins de trois écarts d'un trou (le maillage ne change plus pendant la tension) *)
+  let proches = Hashtbl.create 64 in
+  let pos = !m.Maillage.pos in
+  List.iter (fun t -> List.iter (fun e ->
+      let u, v = (e : Arete.t :> int * int) in
+      if Array.exists (fun t -> distance_segment pos.(u) pos.(v) t < 3. *. ecart) trous then Hashtbl.replace proches e ())
+    (Triangle.aretes t)) (Maillage.triangles !m);
+  let proche e = Hashtbl.mem proches e in
+  (* la tension, arête par arête (tous les points d'une arête tendus, ou aucun : l'ordre des points est gardé, sans croisement), sur les
+     arêtes qui passent à moins de trois écarts d'un trou, et seulement si aucun de leurs points ne s'éloigne de plus de deux écarts de sa
+     place d'après les coupes (avant le 2026-12-01 : sans cette borne, sur une longue arête issue d'un trou, les points loin du trou
+     glissaient jusqu'au bord, leurs voisins des autres arêtes restant en place) *)
+  let depart = { film with Film.maillage = !m; courbes = !courbes } in
+  let place n = Maillage.position !m n in
   let rec tend n f =
     if n = 0 then f
     else begin
-      let g = Film.tend f 0.3 ecart in
-      let courbes = List.map2 (List.map2 (fun a b -> if proche f a then b else a)) f.Film.courbes g.Film.courbes in
-      tend (n - 1) { g with Film.courbes }
+      (* seules les arêtes proches sont tendues (les autres points ne bougent pas) *)
+      let g = Film.tend ~aretes:proche f 0.3 ecart in
+      let trop_loin = Hashtbl.create 16 in
+      List.iter2 (List.iter2 (fun d b -> match b with
+        | Sur_arete (e, _) when proche e && Geometrie.norme Geometrie.(place b -: place d) > 2. *. ecart -> Hashtbl.replace trop_loin e ()
+        | _ -> ())) depart.Film.courbes g.Film.courbes;
+      let courbes = List.map2 (List.map2 (fun a b -> match b with Sur_arete (e, _) when Hashtbl.mem trop_loin e -> a | _ -> b)) f.Film.courbes g.Film.courbes in
+      (* plus aucun point ne bouge de plus de [immobile] : la suite ne changerait le dessin que de quelques dixièmes de pixel *)
+      let bouge = ref false in
+      List.iter2 (List.iter2 (fun a b -> if (not !bouge) && a != b && Geometrie.norme Geometrie.(place a -: place b) > immobile then bouge := true)) f.Film.courbes courbes;
+      if !bouge then tend (n - 1) { g with Film.courbes } else { g with Film.courbes }
     end
   in
-  tend passes { film with Film.maillage = !m; courbes = !courbes }
+  tend passes depart

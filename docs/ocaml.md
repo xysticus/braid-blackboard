@@ -106,13 +106,13 @@ trapèzes à 120 points (faux jusqu'à 22 % sur les petits côtés voisins d'ant
 ajoutée à gauche est un demi-tour le long des lacets i et i + 1 (mouvement de Hurwitz), sur la triangulation mobile du film de la triangulation
 (maillage grossier : `Maillage.deplace`, `valide`, `delaunay`, `Film.tend`) : p longe le lacet i, passe au-dessus du clou par l'angle vide entre
 les deux lacets, longe le lacet i + 1 ; q fait le chemin inverse ; ils se croisent en un point de rencontre choisi là où les autres trous et le
-clou sont le plus loin, par un demi-tour autour de leur milieu (rayon 14 à 40 px pour 800 de large), joué au ralenti, dans le sens que désignent
+clou sont le plus loin, par un demi-tour autour de leur milieu (rayon : la moitié de leur distance, borné par la place autour, au moins 14 à 40 px pour 800 de large), joué au ralenti, dans le sens que désignent
 les mots relus (comparés à `calcule_autofn_de_tresse`) ; puis tous les trous glissent vers les places du nouvel état. Le chemin est tendu comme un fil (`tendre`) : un
 raccourci est permis si la suite simplifiée de ses passages au-dessus des obstacles (demi-droites verticales montantes ; obstacles : le clou,
 les autres trous et p et q eux-mêmes, les tours autour de p au départ et de q à l'arrivée ignorés) est celle du morceau qu'il remplace, et s'il
 reste écarté du reste du chemin (sinon p et q se frôlent plusieurs fois). Vitesse constante : 6 px par image pour 800 de large, de 12 à 2 000
 images par lettre ; chaque image porte sa lettre, son rang et le nombre d'images de sa lettre. Mode `suffixes_anime` (`suffixes_anime_entier` :
-sans chemin tendu ; autres options en suffixes du mode : `_marge`, chemin tendu à 1,2 écart des autres trous au lieu de 0,6 ; `_vif`, sans
+sans chemin tendu ; autres options en suffixes du mode : `_marge`, chemin tendu à 3 écarts des autres trous au lieu de 2 (avant le 2026-12-02 : 1,2 et 0,6) ; `_vif`, sans
 ralenti ; `_croisserre`, `_croislarge`, rayon du croisement × 0,6 ou × 1,6 ; `_brinsserre`, `_brinslarge`, écart des brins × 0,7 ou × 1,4 ;
 `_bissect`, bissectrices des angles obtus (`lib/bissectrices.ml`) ; `_traversees`, retournements par traversées, `Maillage.delaunay_par_traversees`,
 plus de goulet mais environ trois fois plus lent ; `_adapte`, tension adaptée, `Film.tend ?adapte` : sur une arête saturée, marges et écarts

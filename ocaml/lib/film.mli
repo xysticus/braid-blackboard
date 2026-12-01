@@ -44,17 +44,18 @@ type t = {
   courbes : courbe list;
 }
 
-val tend : ?degagement:float -> ?portee_sinus:float -> ?adapte:bool -> t -> float -> float -> t
+val tend : ?degagement:float -> ?portee_sinus:float -> ?adapte:bool -> ?aretes:(Arete.t -> bool) -> t -> float -> float -> t
 (** [tend film taux ecart] : un pas de tension. Chaque point est tiré, d'une fraction [taux] du chemin, vers
     l'endroit de son arête où ses deux voisins sont alignés avec lui ; puis, arête par arête, les points gardent
     leur ordre et restent à [ecart] les uns des autres perpendiculairement aux brins (ecart / sinus le long de
     l'arête, sinus borné à 0,3) et à [degagement] (par défaut [ecart]) des sommets. [portee_sinus] > 0 : le sinus
     est mesuré avec des points du brin à au moins cette distance. [adapte] (faux par défaut ; essai du banc) : sur une arête
     trop courte pour ses marges et ses écarts, marges et écarts rétrécissent ensemble et les brins se répartissent sur toute
-    l'arête (sinon seuls les écarts rétrécissent, les brins s'entassent entre les deux marges). *)
+    l'arête (sinon seuls les écarts rétrécissent, les brins s'entassent entre les deux marges). [aretes] : seules les arêtes qu'elle désigne
+    sont tendues, les autres points ne bougent pas (le résultat sur ces arêtes est le même, chaque arête étant tendue à part). *)
 
 val tend_courbes :
-  ?degagement:float -> ?portee_sinus:float -> ?adapte:bool -> Maillage.t -> courbe list -> float -> float -> courbe list
+  ?degagement:float -> ?portee_sinus:float -> ?adapte:bool -> ?aretes:(Arete.t -> bool) -> Maillage.t -> courbe list -> float -> float -> courbe list
 (** [tend_courbes maillage courbes taux ecart] : le même pas de tension, sur un maillage et des courbes. Pas de
     fonction à part en Python : les films d'arcs ([Arcs]) héritent de [Film.tend] ; ici ils l'appellent. *)
 

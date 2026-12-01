@@ -39,15 +39,22 @@ type t = {
 
 let borne x a b = Float.min (Float.max x a) b
 
+(* Une table par arête, avec une égalité et un hachage d'entiers (même contenu que Hashtbl, sans la comparaison polymorphe). *)
+module Par_arete = Hashtbl.Make (struct
+  type t = Arete.t
+  let equal (a : t) (b : t) = let (a1, a2) = (a :> sommet * sommet) and (b1, b2) = (b :> sommet * sommet) in a1 = b1 && a2 = b2
+  let hash (a : t) = let (u, v) = (a :> sommet * sommet) in (u * 65599) + v
+end)
+
 (* Un pas de tension, en deux temps comme le Python.
    1. Pour chaque point d'arête, sa nouvelle place souhaitée et le sinus de l'angle sous lequel le brin traverse
       l'arête ; tout est calculé sur l'état de départ, rangé par arête.
    2. Arête par arête : les points gardent leur ordre et leur espacement minimal (régression monotone bornée). *)
-let tend_courbes ?degagement ?(portee_sinus = 0.) ?(adapte = false) m courbes taux ecart =
+let tend_courbes ?degagement ?(portee_sinus = 0.) ?(adapte = false) ?aretes m courbes taux ecart =
   let degagement = Option.value degagement ~default:ecart in
   let pos = m.Maillage.pos in
   let courbes = Array.of_list (List.map Array.of_list courbes) in
-  let par_arete = Hashtbl.create 64 in
+  let par_arete = Par_arete.create 64 in
   Array.iteri
     (fun k courbe ->
       let points = if portee_sinus > 0. then Array.map (Maillage.position m) courbe else [||] in
@@ -55,6 +62,7 @@ let tend_courbes ?degagement ?(portee_sinus = 0.) ?(adapte = false) m courbes ta
         (fun i n ->
           match n with
           | Sommet _ -> ()
+          | Sur_arete (e, _) when (match aretes with Some garde -> not (garde e) | None -> false) -> ()
           | Sur_arete (e, w) ->
             let u, v = (e : Arete.t :> sommet * sommet) in
             let d = pos.(v) -: pos.(u) in
@@ -73,15 +81,20 @@ let tend_courbes ?degagement ?(portee_sinus = 0.) ?(adapte = false) m courbes ta
               else Float.abs den /. Float.max (norme d *. norme (q -: p)) 1e-12
             in
             let souhait = w +. (taux *. (borne cible 0. 1. -. w)) in
-            Hashtbl.replace par_arete e
-              ((souhait, k, i, sinus) :: Option.value (Hashtbl.find_opt par_arete e) ~default:[]))
+            Par_arete.replace par_arete e
+              ((souhait, k, i, sinus) :: Option.value (Par_arete.find_opt par_arete e) ~default:[]))
         courbe)
     courbes;
-  Hashtbl.iter
+  Par_arete.iter
     (fun e liste ->
       let u, v = (e : Arete.t :> sommet * sommet) in
       let longueur = norme (pos.(v) -: pos.(u)) in
-      let liste = Array.of_list (List.sort compare liste) in
+      (* le même ordre que [compare] (fractions, puis courbe et rang, puis sinus), sans la comparaison polymorphe, lente sur ces n-uplets *)
+      let ordre (s1, k1, i1, n1) (s2, k2, i2, n2) =
+        let c = Float.compare s1 s2 in
+        if c <> 0 then c else let c = Int.compare k1 k2 in if c <> 0 then c else let c = Int.compare i1 i2 in if c <> 0 then c else Float.compare n1 n2
+      in
+      let liste = Array.of_list (List.sort ordre liste) in
       let m = Array.length liste in
       let sinus j = let _, _, _, s = liste.(j) in s in
       let marge = Float.min degagement (0.3 *. longueur) in
@@ -111,8 +124,8 @@ let tend_courbes ?degagement ?(portee_sinus = 0.) ?(adapte = false) m courbes ta
     par_arete;
   Array.to_list (Array.map Array.to_list courbes)
 
-let tend ?degagement ?portee_sinus ?adapte film taux ecart =
-  { film with courbes = tend_courbes ?degagement ?portee_sinus ?adapte film.maillage film.courbes taux ecart }
+let tend ?degagement ?portee_sinus ?adapte ?aretes film taux ecart =
+  { film with courbes = tend_courbes ?degagement ?portee_sinus ?adapte ?aretes film.maillage film.courbes taux ecart }
 
 let abscisses film u =
   let a = film.dispositions.(film.etape) and mi = film.milieux.(film.etape)
