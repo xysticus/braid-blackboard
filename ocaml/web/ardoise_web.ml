@@ -163,22 +163,33 @@ let image_arcs rubans (film : Arcs.t) =
 (* --- la triangulation mobile (lib/film.ml, le film de Dessin.film_triangule sans le maillage gris), sur le maillage
    grossier des films d'arcs (Film.cree ~grossier:true) --- *)
 
-(* Le trait suit l'écart entre brins : au plus 70 % de cet écart (brins serrés : trait plus fin), comme Dessin.cadre. *)
+(* L'écart des brins des vues de la triangulation (banc d'essai : suffixe _brinsserre ou _brinslarge du mode, × 0,7 ou × 1,4) ; lu à l'entrée
+   de [statique] et de [film] (un worker ne calcule qu'un film à la fois). *)
+let facteur_brins = ref 1.
+
+(* Le mode sans son option d'écart des brins, et l'option rangée dans [facteur_brins]. *)
+let lit_brins nom =
+  let morceaux = String.split_on_char '_' nom in
+  facteur_brins := if List.mem "brinsserre" morceaux then 0.7 else if List.mem "brinslarge" morceaux then 1.4 else 1.;
+  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge") morceaux)
+
+(* Le trait suit l'écart entre brins : au plus 70 % de cet écart (brins serrés : trait plus fin), comme Dessin.cadre. La détente du banc garde
+   entre brins 6 px, à l'échelle de [facteur_brins]. *)
 let image_triangulation (film : Film.t) ecart =
   let brin = Float.min (3. *. film.largeur /. 400.) (Float.max 1. (0.7 *. ecart)) in
   let pos = film.maillage.Triangulation.Maillage.pos in
-  image ~brin ~construction:(aretes_a_plat film.maillage) (Film.polylignes film) (Film.positions_des_trous film) pos.(film.clou)
+  image ~brin ~ecart:(6. *. !facteur_brins) ~construction:(aretes_a_plat film.maillage) (Film.polylignes film) (Film.positions_des_trous film) pos.(film.clou)
 
 (* Joue le film en appelant [rendu film ecart numéro] à chaque image (le départ : numéro 0). *)
 let joue_triangulation ?(debut_de_lettre = fun (_ : int) -> ()) tresse ~sous_pas ~rendu =
-  let film = Film.cree ~hauteur:cote ~largeur:cote ~grossier:true tresse in
-  rendu film film.dispositions.(0).ecart 0;
+  let film = Film.cree ~hauteur:cote ~largeur:cote ~grossier:true ~facteur_ecart:!facteur_brins tresse in
+  rendu film (!facteur_brins *. film.dispositions.(0).ecart) 0;
   let k = ref 0 in
   let film =
     List.fold_left
       (fun film sigma ->
         debut_de_lettre !k;   (* le numéro de l'image de départ de cette lettre (celle d'avant son demi-tour) *)
-        fst (Film.lettre ~sous_pas ~rendu:(fun f e -> incr k; rendu f e !k) film sigma))
+        fst (Film.lettre ~sous_pas ~facteur_ecart:!facteur_brins ~rendu:(fun f e -> incr k; rendu f e !k) film sigma))
       film tresse
   in
   debut_de_lettre !k;   (* et la dernière image du film *)
@@ -215,7 +226,7 @@ let chapitres_reguliers ~par_lettre lettres = Array.init (lettres + 1) (fun j ->
 let statique_tresse mode mot =
   try
     let tresse = tresse_de_js mot in
-    let nom = Js.to_string mode in
+    let nom = lit_brins (Js.to_string mode) in
     let nom = if String.ends_with ~suffix:"+etude" nom then String.sub nom 0 (String.length nom - 6) else nom in
     match nom with
     | "triangulation" ->
@@ -237,7 +248,7 @@ let film_tresse mode mot rendu =
     let tresse = tresse_de_js mot in
     let appelle im k total = ignore (Js.Unsafe.fun_call rendu [| Js.Unsafe.inject im; Js.Unsafe.inject k; Js.Unsafe.inject total |]) in
     (* un suffixe « +etude » demande, pour le film conforme, le journal et les plans w de chaque image (banc d'essai) *)
-    let nom = Js.to_string mode in
+    let nom = lit_brins (Js.to_string mode) in
     let etude = String.ends_with ~suffix:"+etude" nom in
     let nom = if etude then String.sub nom 0 (String.length nom - 6) else nom in
     (match nom with
@@ -246,6 +257,9 @@ let film_tresse mode mot rendu =
         let sous_pas, total, _, debuts = prepare_triangulation tresse in
         joue_triangulation tresse ~sous_pas ~rendu:(fun f e k ->
             let im = image_triangulation f e in
+            (* la ligne brisée, sans croisement : la détente du banc part d'elle (les coudes arrondis de deux brins voisins peuvent se chevaucher,
+               et la détente nouait alors ces brins) ; la page n'utilise que la triangulation à l'envers *)
+            Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false f))));
             if k = 0 then avec_chapitres debuts im;
             appelle im k (total + 1));
         Js.string ""
@@ -276,7 +290,7 @@ let film_tresse mode mot rendu =
              _croislarge (trous qui se croisent : rayon du demi-tour × 0,6 ou × 1,6), _brinsserre et _brinslarge (écart des brins × 0,7 ou × 1,4) *)
           let a o = List.mem o (String.split_on_char '_' mode) in
           let croisement = if a "croisserre" then 0.6 else if a "croislarge" then 1.6 else 1. in
-          let brins = if a "brinsserre" then 0.7 else if a "brinslarge" then 1.4 else 1. in
+          let brins = !facteur_brins in   (* lu par [lit_brins] à l'entrée *)
           Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) ~croisement ~brins tresse
             ~rendu:(fun f e lettre pas nb ->
               let im = image_triangulation f e in
@@ -422,7 +436,7 @@ let statique_libre film =
 let film_lettres_gen ~images ~verifie mode mot (lettres : float Js.js_array Js.t) (premiere : bool Js.t) rendu =
   try
     let tresse = tresse_de_js mot in
-    let nom = Js.to_string mode in
+    let nom = lit_brins (Js.to_string mode) in
     let etude = String.ends_with ~suffix:"+etude" nom in
     let nom = if etude then String.sub nom 0 (String.length nom - 6) else nom in
     if not (List.mem nom [ "conforme"; "conforme_libre"; "conforme_sans_maillage"; "conforme_satellites"; "conforme_detendu"; "conforme_detendu_local"; "conforme_pur"; "conforme_pur_detendu"; "conforme_souple" ]) then

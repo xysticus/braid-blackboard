@@ -128,7 +128,7 @@ const obstacles = (im) => Array.from(im.trous).concat(Array.from(im.fixes || [])
 // L'image fixe d'un mode (l'image d'arrivée) ; pour les films détendus sur toutes leurs images, l'image fixe l'est aussi.
 function imageFixe(mode, mot) {
   if (mode === 'triangulation_envers') mode = 'triangulation';   // l'image fixe du film à l'envers est le méandre complet, non détendu
-  const detendu = /^(triangulation|diagramme)_detendu$/.test(mode);
+  const detendu = /^(triangulation|diagramme)(_brins(serre|large))?_detendu$/.test(mode);
   const fixe = self.ardoise.statique(detendu ? mode.replace('_detendu', '') : mode, mot);
   if (!fixe.erreur && detendu) {
     const fd = self.ardoise.detend(fixe.lacets, obstacles(fixe), fixe.clou, 1, fixe.ecart || 0);
@@ -240,14 +240,15 @@ function filmPurDetenduParImages(mot) {
 // Le film de la triangulation « à l'envers » (banc d'essai, mode triangulation_envers) : on part de l'image n (le méandre complet), on tire
 // sur les brins pour atteindre l'image clé n − 1, et ainsi de suite jusqu'aux brins du début. OCaml calcule le film du mot suivi de son
 // inverse et rend seulement la seconde moitié (le retour) ; on la joue à l'envers.
-function filmEnvers(mot) {
-  const fixe = self.ardoise.statique('triangulation', mot);
+// [option] : l'écart des brins du banc (_brinsserre ou _brinslarge), ou rien.
+function filmEnvers(mot, option = '') {
+  const fixe = self.ardoise.statique('triangulation' + option, mot);
   if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
   const image = enFloat32(fixe);
   postMessage({ type: 'statique', image }, tampons(image));
   const images = [];
   let chapitres = null;
-  const message = self.ardoise.film('triangulation_envers', mot, (im, k) => {
+  const message = self.ardoise.film('triangulation_envers' + option, mot, (im, k) => {
     if (k === 0) chapitres = Array.from(im.chapitres);
     images[k] = im;
   });
@@ -623,7 +624,7 @@ onmessage = (e) => {
   }
   const { mode, mot } = d;
   if (/^conforme(_detendu|_detendu_local|_souple)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
-  if (mode === 'triangulation_envers') { filmEnvers(mot); return; }
+  if (/^triangulation_envers(_brins(serre|large))?$/.test(mode)) { filmEnvers(mot, mode.slice('triangulation_envers'.length)); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'suffixes') { filmSuffixes(mot); return; }
   // banc d'essai : les suffixes animés détendus, chaque image détendue à part (comme la triangulation détendue d'avant la v1.8)
@@ -637,7 +638,7 @@ onmessage = (e) => {
   if (mode === 'triangulation_cordes') { filmCordes(mot); return; }
   if (mode === 'triangulation_cordes_locale') { filmCordes(mot, 100); return; }
   if (mode === 'conforme_pur_detendu' && typeof Worker !== 'undefined') { filmPurDetenduParImages(mot); return; }
-  if (/^(triangulation|diagramme)_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
+  if (/^(triangulation|diagramme)(_brins(serre|large))?_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
   const fixe = self.ardoise.statique(mode, mot);
   if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
   const image = enFloat32(fixe);

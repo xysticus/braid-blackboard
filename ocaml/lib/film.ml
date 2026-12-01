@@ -194,7 +194,7 @@ let arrondi x =
   let r = Float.round x in
   if Float.abs (x -. Float.trunc x) = 0.5 then 2. *. Float.round (x /. 2.) else r
 
-let lettre ?images ?(sous_pas = 2) ?(taux = 0.15) ?vitesse ?(par_traversees = false) ?rendu film sigma =
+let lettre ?images ?(sous_pas = 2) ?(taux = 0.15) ?vitesse ?(par_traversees = false) ?(facteur_ecart = 1.) ?rendu film sigma =
   let us, longueurs = chemin_des_trous film sigma in
   let total = longueurs.(Array.length longueurs - 1) in
   let images =
@@ -210,7 +210,7 @@ let lettre ?images ?(sous_pas = 2) ?(taux = 0.15) ?vitesse ?(par_traversees = fa
     if pas > nb then film
     else begin
       let u = if pas = nb then 1. else interp distances.(pas) longueurs us in
-      let ecart = (abscisses film u).ecart in
+      let ecart = facteur_ecart *. (abscisses film u).ecart in
       let film = place film sigma u in
       if not (Maillage.valide film.maillage) then failwith "triangle retourné : augmenter sous_pas";
       let maillage, courbes =
@@ -307,7 +307,7 @@ let disposition nb_trous largeur (etat : Tresses.etat) =
   let cumul = ref 0. in
   { abscisses = Array.init nb_trous (fun k -> cumul := !cumul +. (float (comptes.(k) + 1) *. ecart); !cumul); ecart }
 
-let cree ?(hauteur = 800.) ?(largeur = 800.) ?(tension = 400) ?(cadre = true) ?(grossier = false) tresse =
+let cree ?(hauteur = 800.) ?(largeur = 800.) ?(tension = 400) ?(cadre = true) ?(grossier = false) ?(facteur_ecart = 1.) tresse =
   let e = largeur /. 400. in
   let nb_trous = 1 + List.fold_left (fun m (l : Tresses.sigma Tresses.lettre) -> max m l.indice) 1 tresse in
   let prefixe k = List.filteri (fun j _ -> j < k) tresse in
@@ -343,7 +343,7 @@ let cree ?(hauteur = 800.) ?(largeur = 800.) ?(tension = 400) ?(cadre = true) ?(
         clou = i_clou; haut = [||]; bas = [||]; decalage_bas = 0.; place_du_clou = (0, 0.); y_axe;
         courbes = List.map (fun p -> noeuds_de_polyligne p m i_clou) lignes }
     in
-    let rec tend_n n film = if n = 0 then film else tend_n (n - 1) (tend film 0.3 dispositions.(0).ecart) in
+    let rec tend_n n film = if n = 0 then film else tend_n (n - 1) (tend film 0.3 (facteur_ecart *. dispositions.(0).ecart)) in
     tend_n tension film
   end
   else
@@ -385,5 +385,5 @@ let cree ?(hauteur = 800.) ?(largeur = 800.) ?(tension = 400) ?(cadre = true) ?(
       courbes = List.map (fun p -> noeuds_de_polyligne p mi.maillage mi.clou) lignes }
   in
   (* la tension s'applique dès la première image : pas de lacets lâches au départ *)
-  let rec tend_n n film = if n = 0 then film else tend_n (n - 1) (tend film 0.3 dispositions.(0).ecart) in
+  let rec tend_n n film = if n = 0 then film else tend_n (n - 1) (tend film 0.3 (facteur_ecart *. dispositions.(0).ecart)) in
   tend_n tension film

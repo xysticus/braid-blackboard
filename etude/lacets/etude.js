@@ -635,6 +635,9 @@ function indisponible(id) {
   return etat.pur ? '' : 'seulement avec l\'essai « pur »';   // transformation, marqueurs, plein, pointillé
 }
 
+// L'option d'écart des brins (menu « brins ») en suffixe du mode : _brinsserre, _brinslarge, ou rien.
+const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat.brins : '');
+
 function metsAJourOptions() {
   $('reglages-retractation').hidden = etat.film !== 'retractation';
   CASES_OPTIONS.forEach((id) => {
@@ -649,6 +652,7 @@ function metsAJourOptions() {
   $('groupe-infos').hidden = $('groupe-raccord').hidden = etat.film !== 'conforme';
   $('groupe-detente').hidden = !!indisponible('c-detendu') && !!indisponible('c-locale');
   $('groupe-demitours').hidden = etat.film !== 'suffixes_anime';
+  $('groupe-brins').hidden = !['suffixes_anime', 'triangulation', 'triangulation_envers'].includes(etat.film);
   // le journal et la projection (plans w, chronologie) : seulement si la case « projection » est cochée et joue
   if (!etat.etude || indisponible('c-etude')) { $('projection').hidden = true; $('journal').hidden = true; }
   const r = indisponible('c-regions');
@@ -1223,7 +1227,7 @@ function calcule(mot) {
       termine(d.message, (performance.now() - t0) / 1000);
     }
   };
-  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film === 'suffixes_anime' ? 'suffixes_anime' + (etat.tendu === false ? '_entier' : '') + (etat.marge ? '_marge' : '') + (etat.ralenti === false ? '_vif' : '') + (etat.croisement && etat.croisement !== 'moyen' ? '_crois' + etat.croisement : '') + (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat.brins : '') + (etat.detendu ? '_detendu' : '') : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
+  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film + (etat.film === 'triangulation_envers' ? jetonBrins() : '') : etat.film === 'suffixes_anime' ? 'suffixes_anime' + (etat.tendu === false ? '_entier' : '') + (etat.marge ? '_marge' : '') + (etat.ralenti === false ? '_vif' : '') + (etat.croisement && etat.croisement !== 'moyen' ? '_crois' + etat.croisement : '') + jetonBrins() + (etat.detendu ? '_detendu' : '') : etat.film + (etat.film === 'triangulation' ? jetonBrins() : '') + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
   w.postMessage({ mode: (etat.pur ? (etat.detendu ? 'conforme_pur_detendu' : 'conforme_pur') : etat.souple ? 'conforme_souple' : etat.sansMaillage ? 'conforme_sans_maillage' : etat.satellites ? 'conforme_satellites' : etat.libre ? 'conforme_libre' : etat.detendu ? (etat.locale ? 'conforme_detendu_local' : 'conforme_detendu') : 'conforme') + (etat.etude && !etat.pur ? '+etude' : ''), mot });   // libre : les arcs ne passent plus par les fantômes (voir Raccord.lignes ~sans_fantomes)
 }
 

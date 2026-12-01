@@ -308,3 +308,11 @@ brisées sans croisement pour chaque réglage. En réglant les deux sur « large
 voisin, et la détente, qui suppose un dessin de départ sans croisement, nouait les deux brins. Chaque image des suffixes animés porte donc
 aussi sa ligne brisée (`lacets_bruts`), qui ne se croise jamais, et la détente part d'elle : plus aucun croisement (700 images examinées en
 natif ; dans le banc, 3 459 images détendues en 2 min 57 s).
+
+**L'écart des brins pour la triangulation** (2026-12-01, demande de l'utilisateur). Le menu « brins » a son groupe, « Brins (triangulation,
+suffixes animés) », et vaut aussi pour les films « triangulation » et « triangulation à l'envers » (modes `triangulation_brinsserre`,
+`triangulation_envers_brinslarge`… ; `Film.lettre` et `Film.cree ?facteur_ecart`, 1 par défaut : les films de référence ne changent pas).
+L'utilisateur, en « large » sur `1 -2 1 -2 1 -2 3 -1 2` : « à l'œil c'est bien parce que le méandre prend plus de place en hauteur », mais 20
+croisements après la détente : faute de place sur l'axe, les coudes arrondis de deux brins voisins se chevauchent (10 images en natif, aucune
+en ligne brisée) ; comme pour les suffixes animés, le film « triangulation » donne aussi sa ligne brisée (`lacets_bruts`) et la détente part
+d'elle : plus aucun croisement (4 min 38 s de calcul détendu).

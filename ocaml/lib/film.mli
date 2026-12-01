@@ -75,11 +75,12 @@ val arrondi : float -> float
 (** Le [round] du Python : au plus proche, et à l'entier pair en cas d'égalité ([arrondi 12.5 = 12.]). *)
 
 val lettre :
-  ?images:int -> ?sous_pas:int -> ?taux:float -> ?vitesse:float -> ?par_traversees:bool -> ?rendu:(t -> float -> unit) ->
-  t -> Tresses.sigma Tresses.lettre -> t * int
+  ?images:int -> ?sous_pas:int -> ?taux:float -> ?vitesse:float -> ?par_traversees:bool -> ?facteur_ecart:float ->
+  ?rendu:(t -> float -> unit) -> t -> Tresses.sigma Tresses.lettre -> t * int
 (** Un demi-tour à vitesse constante : à chaque sous-pas, [place], contrôle qu'aucun triangle ne s'est retourné
     (sinon [Failure]), [delaunay], [tend]. [rendu film ecart] est appelé à chaque image (tous les [sous_pas]
-    sous-pas). Rend le film et le nombre d'images. [par_traversees] (faux par défaut, comme le Python) : les arêtes sont
+    sous-pas). Rend le film et le nombre d'images. [facteur_ecart] (1 par défaut ; le banc d'essai : 0,7 ou 1,4) multiplie l'écart que la tension garde entre
+    brins. [par_traversees] (faux par défaut, comme le Python) : les arêtes sont
     aussi retournées pour que les brins aient moins d'arêtes à traverser ([Maillage.delaunay_par_traversees]). *)
 
 val portions_du_clou : t -> courbe -> ((int * int) * float) list
@@ -110,7 +111,7 @@ val disposition : int -> float -> Tresses.etat -> disposition
     est proportionnelle à 1 + le nombre de brins qui le traversent, donc l'écart entre deux points consécutifs de
     l'axe est le même partout. (Une méthode en Python, qui lit [nb_trous] et [largeur] dans le film.) *)
 
-val cree : ?hauteur:float -> ?largeur:float -> ?tension:int -> ?cadre:bool -> ?grossier:bool -> Tresses.tresse -> t
+val cree : ?hauteur:float -> ?largeur:float -> ?tension:int -> ?cadre:bool -> ?grossier:bool -> ?facteur_ecart:float -> Tresses.tresse -> t
 (** Le constructeur [Film(tresse, hauteur, largeur)] (800 × 800 par défaut) : dispositions des images clés et des
     milieux de lettre, dessin de départ ([dessin_etat]) replacé sur la disposition 0 et étiré dans la bande du
     haut, maillage de départ, courbes ([noeuds_de_polyligne]), puis [tension] pas de tension (400 par défaut,
@@ -118,4 +119,4 @@ val cree : ?hauteur:float -> ?largeur:float -> ?tension:int -> ?cadre:bool -> ?g
     pour que tous restent dans le cadre dans toutes les dispositions de la tresse ; faux pour les films dont seul l'état de
     départ sert (le bouquet : les trous n'y suivent pas la tresse). [grossier] (faux par défaut, comme le Python) : le
     maillage est celui des films d'arcs ([Raccord.maillage_du_raccord] : trous, clou, bord convexe hors de l'image) au lieu
-    des deux bandes en échelle ; [haut] et [bas] sont alors vides et les brins du clou partent en éventail. *)
+    des deux bandes en échelle ; [haut] et [bas] sont alors vides et les brins du clou partent en éventail. [facteur_ecart] : comme pour [lettre]. *)
