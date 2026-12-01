@@ -290,3 +290,11 @@ inchangés), croisements presque tous dans l'éventail du clou. Sur `1 -2 1 -2 1
 font un demi-tour autour de leur milieu sur un cercle de 22 à 40 px de rayon, joué environ trois fois plus lentement, puis repartent (43 à
 80 px entre eux) ; plafond à 2 000 images par lettre. 3 148 images pour cette tresse : 6,2 s de calcul dans Firefox sans détente, 2 min 18 s
 avec. Le chemin peut encore longer un autre trou à 0,6 écart entre brins (12 à 30 px dans les méandres serrés).
+
+**Marge élargie et ralenti en option** (2026-12-01, demande de l'utilisateur). Deux cases du groupe « Suffixes animés » : **marge élargie**
+(`?marge`, mode `…_marge`) : le chemin tendu passe à 1,2 écart des autres trous (au moins 16 px pour 800 de large) au lieu de 0,6 écart ; sur
+`1 -2 1 -2 1 -2 3 -1 2`, la distance minimale entre deux trous passe de 33 à 60 px, de 23 à 36, de 12 à 17 px selon les lettres (mots justes,
+chemin tendu partout) ; **ralenti** (cochée ; `?vif` la décoche, mode `…_vif`) : le demi-tour des deux trous joué trois fois plus lentement.
+Essai abandonné le même jour : des **rayons réguliers** autour des trous (couper les triangles de l'éventail dont l'angle au trou est grand,
+puis tendre les lacets) ; coupés au côté opposé, les rayons longs faisaient onduler les lacets loin des trous ; coupés près du trou (un point
+sur la bissectrice), plus aucun croisement, mais des lacets plus anguleux (segments plus courts, donc congés plus petits).

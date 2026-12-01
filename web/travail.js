@@ -624,8 +624,8 @@ onmessage = (e) => {
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'suffixes') { filmSuffixes(mot); return; }
   // banc d'essai : les suffixes animés détendus, chaque image détendue à part (comme la triangulation détendue d'avant la v1.8)
-  if (/^suffixes_anime(_entier)?_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
-  if (mode === 'suffixes_anime' || mode === 'suffixes_anime_entier') {   // banc d'essai : les demi-tours le long des lacets (Suffixes) ; _entier : sans le chemin tendu ; pas d'image fixe à part
+  if (/^suffixes_anime(_[a-z]+)*_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
+  if (/^suffixes_anime(_[a-z]+)*$/.test(mode)) {   // banc d'essai : les demi-tours le long des lacets (Suffixes) ; _entier : sans le chemin tendu ; pas d'image fixe à part
     const message = self.ardoise.film(mode, mot, (im, k, total) => { const f = enFloat32(im); postMessage({ type: 'image', image: f, k, total }, tampons(f)); });
     postMessage({ type: 'fini', message, erreur: false });
     return;

@@ -220,7 +220,9 @@ type tension = Tendu | Entier
 
 (* Un demi-tour : la lettre [sigma] ajoutée à gauche du suffixe [suffixe] (le film est dans l'état du suffixe). [cote] : de quel côté q passe.
    Rend le film à la fin et les images (film, écart) à rendre, ou None si un triangle se retourne. *)
-let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
+(* [marge_large] : le chemin tendu passe plus loin des autres trous (1,2 écart, au moins 16 px pour 800 de large, au lieu de 0,6 écart) ;
+   [ralenti] : le demi-tour de p et q est joué environ trois fois plus lentement. *)
+let demi_tour ?(marge_large = false) ?(ralenti = true) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
   let i = sigma.Tresses.indice in
   let nb = film.Film.nb_trous in
   let d_avant = film.Film.dispositions.(film.Film.etape) in
@@ -248,7 +250,9 @@ let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre
     if tension = Entier then brut
     else begin
       let clou = film.Film.maillage.Maillage.pos.(film.Film.clou) in
-      let marge = Float.min (0.6 *. ecart) (15. *. film.Film.largeur /. 400.) in
+      let marge =
+        if marge_large then Float.max (1.2 *. ecart) (16. *. film.Film.largeur /. 800.) else Float.min (0.6 *. ecart) (15. *. film.Film.largeur /. 400.)
+      in
       (* les obstacles : le clou, les autres trous, et p et q eux-mêmes (les lacets i et i + 1 font des détours autour d'eux, que l'arc du
          demi-tour garde : un chemin qui les perdrait ferait un autre demi-tour) ; la marge de p et de q ne compte pas pour les raccourcis qui
          en partent ou y arrivent *)
@@ -289,7 +293,7 @@ let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre
   let centre = { x = (pa.x +. qa.x) /. 2.; y = (pa.y +. qa.y) /. 2. } and r = longueur_de pa qa /. 2. in
   let angle0 = Float.atan2 (pa.y -. centre.y) (pa.x -. centre.x) in
   (* le ralenti du demi-tour : il dure comme un chemin [1 / lent] fois plus long que son arc *)
-  let lent = 0.35 in
+  let lent = if ralenti then 0.35 else 1. in
   let l1 = Float.max (s_m -. rho) (l -. s_m -. rho) and l2 = Float.pi *. r /. lent in
   let l3 = l1 in
   let avant = Film.positions_des_trous film in
@@ -379,7 +383,7 @@ let echange_courbes film i =
 let compte_tendus = ref 0
 
 (* [tendu] (vrai par défaut) : les trous suivent d'abord le chemin tendu ; faux : toujours le chemin entier le long des lacets. *)
-let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ~rendu tresse =
+let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_large ?ralenti ~rendu tresse =
   let vitesse = match vitesse with Some v -> v | None -> Film.vitesse_par_defaut *. largeur /. 800. in
   compte_tendus := 0;
   let nb = List.fold_left (fun m (l : Tresses.sigma Tresses.lettre) -> max m l.indice) 1 tresse + 1 in
@@ -395,7 +399,7 @@ let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ~rendu tre
   for j = 0 to m - 1 do
     let sigma = lettres.(m - 1 - j) and suffixe = Array.to_list (Array.sub lettres (m - j) j) in
     let attendus = Array.to_list (Tresses.calcule_autofn_de_tresse ~nb_trous:nb (sigma :: suffixe)) in
-    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
+    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
     let juste (fin, _) =
       let i = sigma.Tresses.indice in
       List.find_opt (fun f -> Film.mots f = attendus) [ echange_courbes fin i; fin ]

@@ -264,7 +264,7 @@ let film_tresse mode mot rendu =
               appelle im (k - debut) (total + 1 - debut)
             end);
         Js.string ""
-    | ("suffixes_anime" | "suffixes_anime_entier") as mode ->
+    | mode when String.starts_with ~prefix:"suffixes_anime" mode ->
         (* le banc d'essai : le mot lu de droite à gauche, chaque lettre ajoutée à gauche par un demi-tour le long de deux lacets (Suffixes),
            à vitesse constante : chaque image porte sa lettre, son rang dans la lettre et le nombre d'images de la lettre (le total n'est connu
            qu'à la fin : [total] est une estimation, 48 images par lettre) *)
@@ -272,7 +272,10 @@ let film_tresse mode mot rendu =
         let total = 1 + (nombre_images_conforme * List.length tresse) in
         let k = ref 0 in
         let fausses =
-          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(mode = "suffixes_anime") tresse ~rendu:(fun f e lettre pas nb ->
+          (* les options, en suffixes du mode : _entier (sans chemin tendu), _marge (marge élargie), _vif (sans ralenti) *)
+          let a o = List.mem o (String.split_on_char '_' mode) in
+          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) tresse
+            ~rendu:(fun f e lettre pas nb ->
               let im = image_triangulation f e in
               Js.Unsafe.set im "lettre" lettre;
               Js.Unsafe.set im "pas" pas;
