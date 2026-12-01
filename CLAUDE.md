@@ -89,7 +89,10 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   juste sur les mots essayés ; longueurs des côtés par Gauss–Jacobi (`Conforme.cree ~jacobi`, 2026-11-30) : 0,2 à 5 s par mot en natif, deux à quinze fois plus vite
   qu'avec les trapèzes. Essai abandonné le
   même jour : des arcs d'ellipse avec tassement des pieds. **La détente locale** (case « locale », `?locale`, mode `conforme_detendu_local`, 2026-11-30, idée de l'utilisateur) :
-  la détente seulement autour des deux trous qui tournent (`Detente.detend ?zone`), le reste du méandre ne bouge pas ; pas encore dans la page. **Les options du banc** (2026-11-30) : groupes Dessin (tous les films), Détente, Informations et Algorithme du raccord (boutons radio,
+  la détente seulement autour des deux trous qui tournent (`Detente.detend ?zone`), le reste du méandre ne bouge pas ; pas encore dans la page. **Les suffixes**
+  (2026-11-30 / 12-01, question de l'utilisateur sur les conjugaisons locales) : films « images clés des suffixes » (`?suffixes`) et « suffixes
+  animés » (`?demitours`, `ocaml/lib/suffixes.ml`, mode `suffixes_anime`) : le mot lu de droite à gauche, chaque lettre un demi-tour le long de
+  deux lacets (mouvement de Hurwitz) sur la triangulation mobile, chemin tendu, vitesse constante. **Les options du banc** (2026-11-30) : groupes Dessin (tous les films), Détente, Informations et Algorithme du raccord (boutons radio,
   lacets conformes seulement), Essai « pur » ; un groupe ou une case qui ne joue pas est caché ou grisé (`indisponible` dans `etude.js`) ;
   50 ips ; durée du calcul affichée. Tags `banc-retractation`, `banc-retractation-2`, `banc-curseurs`, `banc-libre`, `banc-souple` (déplacé le 2026-11-30 sur le correctif de Gauss–Jacobi, 8eddd83),
   `banc-nettoye` (le banc aux options rangées) = états du banc (non déployés sur GitHub Pages), à ne pas confondre avec les `v1.N` déployables.

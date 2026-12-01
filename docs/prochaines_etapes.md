@@ -51,3 +51,9 @@ et entraîne les lacets.
    qu'autour des deux trous qui tournent : le reste du méandre ne bouge pas, et le film va jusqu'à deux fois plus vite
    (`etude/lacets/README.md`). À décider : l'adopter dans la page publique (mode `conforme_detendu_local` au lieu de `conforme_detendu`
    dans `MODE_DE_CALCUL` de `web/ardoise.js`), puis redéployer.
+10. **Les suffixes : le mot lu de droite à gauche (2026-11-30 / 12-01, question de l'utilisateur, dans le banc).** `calcule_autofn_de_tresse`
+   lit le mot à l'envers : ses étapes sont les méandres des suffixes, et chaque conjugaison locale est un mouvement de Hurwitz, un demi-tour
+   le long des lacets i et i + 1. Deux films du banc : les images clés des suffixes (`?suffixes`), et les suffixes animés (`?demitours`,
+   `ocaml/lib/suffixes.ml`) : sur la triangulation mobile, les deux trous s'échangent le long d'un chemin tendu (qui garde les détours des
+   lacets autour des autres trous, du clou et des deux trous eux-mêmes), à vitesse constante. Mots justes sur dix mots. À décider : en faire
+   un film de la page, et soigner le dessin (celui de la triangulation, en lignes droites et congés).

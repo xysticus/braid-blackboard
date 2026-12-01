@@ -101,3 +101,14 @@ trapèzes à 120 points (faux jusqu'à 22 % sur les petits côtés voisins d'ant
 1e-9) : seuil de Newton 1e-7 et pas raccourci tant que l'erreur ne baisse pas. Les distances entre antécédents se comptent depuis w_k, avec les écarts
 (sur les positions w, des écarts de 1e-13 s'arrondissaient à 0 : boucle sans fin). 0,2 à 5 s par mot en natif (2,1 s pour `1 -2 1 -2`, 5,0 s pour
 `4 3 -1 -1 2 -4 1`), 117 s pour `1 -2 1 -2 1 -2 3 -1 2` (62 s au lieu de 605 s pour sa lettre 6, 18 s au lieu de 193 s pour la lettre 7). Détail : `etude/lacets/README.md`.
+
+**Les suffixes animés (2026-11-30 / 12-01, banc d'essai seulement).** `lib/suffixes.ml` : le mot lu de droite à gauche ; chaque lettre σᵢ
+ajoutée à gauche est un demi-tour le long des lacets i et i + 1 (mouvement de Hurwitz), sur la triangulation mobile du film de la triangulation
+(maillage grossier : `Maillage.deplace`, `valide`, `delaunay`, `Film.tend`) : p longe le lacet i, passe au-dessus du clou par l'angle vide entre
+les deux lacets, longe le lacet i + 1 ; q fait le chemin inverse, décalé du côté que désignent les mots relus (comparés à
+`calcule_autofn_de_tresse`) ; puis tous les trous glissent vers les places du nouvel état. Le chemin est tendu comme un fil (`tendre`) : un
+raccourci est permis si la suite simplifiée de ses passages au-dessus des obstacles (demi-droites verticales montantes ; obstacles : le clou,
+les autres trous et p et q eux-mêmes, les tours autour de p au départ et de q à l'arrivée ignorés) est celle du morceau qu'il remplace, et s'il
+reste écarté du reste du chemin (sinon p et q se frôlent plusieurs fois). Vitesse constante : 6 px par image pour 800 de large, de 12 à 1 000
+images par lettre ; chaque image porte sa lettre, son rang et le nombre d'images de sa lettre. Mode `suffixes_anime` (`suffixes_anime_entier` :
+sans chemin tendu) de `ardoise_web.ml`. Détail : `etude/lacets/README.md`.
