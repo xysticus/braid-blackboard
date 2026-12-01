@@ -322,5 +322,6 @@ d'elle : plus aucun croisement (4 min 38 s de calcul détendu).
 « triangulation à l'envers » et des suffixes animés, chaque triangle de l'éventail d'un trou dont l'angle au trou dépasse 90° est coupé par la
 bissectrice de cet angle jusqu'au côté opposé, puis les lacets sont tendus sur les arêtes qui passent à moins de trois écarts d'un trou.
 Peu de coupes (1,6 à 3,2 par image), aucun croisement ; sur `1 -2 1 -2 1 -2 3 -1 2`, la dernière image n'a plus de coin pincé autour du trou de
-gauche, les brins l'entourent à écart régulier. 11,7 s de calcul dans le banc au lieu de 2,7 s. Sans effet avec la détente (elle part de la
-ligne brisée d'avant les coupes).
+gauche, les brins l'entourent à écart régulier. 11,7 s de calcul dans le banc au lieu de 2,7 s. Avec la détente : elle part de la ligne brisée d'après les coupes (demande de l'utilisateur : à la fin de
+`1 -2 1 -2 1 -2 3 -1 2`, les brins rouges et bleus de gauche se resserraient) ; les brins entourent alors le trou à écart régulier. Vérifié
+en natif sur trois mots, triangulation et suffixes animés : aucun croisement hors de l'éventail du clou, mots relus inchangés aux images clés.

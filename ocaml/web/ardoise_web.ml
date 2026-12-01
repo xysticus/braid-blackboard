@@ -179,11 +179,15 @@ let lit_brins nom =
 
 (* Le trait suit l'écart entre brins : au plus 70 % de cet écart (brins serrés : trait plus fin), comme Dessin.cadre. La détente du banc garde
    entre brins 6 px, à l'échelle de [facteur_brins]. *)
-let image_triangulation (film : Film.t) ecart =
+let image_triangulation ?(bruts = false) (film : Film.t) ecart =
   let film = if !bissectrices then Bissectrices.applique film ecart else film in
   let brin = Float.min (3. *. film.largeur /. 400.) (Float.max 1. (0.7 *. ecart)) in
   let pos = film.maillage.Triangulation.Maillage.pos in
-  image ~brin ~ecart:(6. *. !facteur_brins) ~construction:(aretes_a_plat film.maillage) (Film.polylignes film) (Film.positions_des_trous film) pos.(film.clou)
+  let im = image ~brin ~ecart:(6. *. !facteur_brins) ~construction:(aretes_a_plat film.maillage) (Film.polylignes film) (Film.positions_des_trous film) pos.(film.clou) in
+  (* [bruts] : la ligne brisée, sans croisement, d'où part la détente du banc (les coudes arrondis de deux brins voisins peuvent se chevaucher,
+     et la détente nouait alors ces brins) ; avec les bissectrices, celle d'après les coupes : la détente profite de leur place *)
+  if bruts then Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false film))));
+  im
 
 (* Joue le film en appelant [rendu film ecart numéro] à chaque image (le départ : numéro 0). *)
 let joue_triangulation ?(debut_de_lettre = fun (_ : int) -> ()) tresse ~sous_pas ~rendu =
@@ -261,10 +265,8 @@ let film_tresse mode mot rendu =
         verifie_limites ~conforme:true tresse;
         let sous_pas, total, _, debuts = prepare_triangulation tresse in
         joue_triangulation tresse ~sous_pas ~rendu:(fun f e k ->
-            let im = image_triangulation f e in
-            (* la ligne brisée, sans croisement : la détente du banc part d'elle (les coudes arrondis de deux brins voisins peuvent se chevaucher,
-               et la détente nouait alors ces brins) ; la page n'utilise que la triangulation à l'envers *)
-            Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false f))));
+            (* avec la ligne brisée d'où part la détente du banc ; la page n'utilise que la triangulation à l'envers *)
+            let im = image_triangulation ~bruts:true f e in
             if k = 0 then avec_chapitres debuts im;
             appelle im k (total + 1));
         Js.string ""
@@ -298,11 +300,9 @@ let film_tresse mode mot rendu =
           let brins = !facteur_brins in   (* lu par [lit_brins] à l'entrée *)
           Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) ~croisement ~brins tresse
             ~rendu:(fun f e lettre pas nb ->
-              let im = image_triangulation f e in
-              (* la détente du banc garde entre brins l'écart de l'image (6 px), à la même échelle ; elle part de la ligne brisée, qui ne se croise
-                 jamais (les coudes arrondis de deux brins voisins peuvent se chevaucher, et la détente nouait alors ces brins) *)
+              (* la détente du banc garde entre brins l'écart de l'image (6 px), à la même échelle, et part de la ligne brisée (voir image_triangulation) *)
+              let im = image_triangulation ~bruts:true f e in
               Js.Unsafe.set im "ecart" (Js.number_of_float (6. *. brins));
-              Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false f))));
               Js.Unsafe.set im "lettre" lettre;
               Js.Unsafe.set im "pas" pas;
               Js.Unsafe.set im "nb" nb;
