@@ -226,7 +226,7 @@ type tension = Tendu | Entier
    [brins] : l'écart que la tension garde entre deux brins, multiplié par ce facteur (0,7, 1 ou 1,4). *)
 (* [par_traversees] : les flips de [Maillage.delaunay_par_traversees] (une arête est aussi retournée si les brins la traversent moins après) :
    les faisceaux de brins suivent des arêtes qui mènent à leur trou au lieu de longer de longues arêtes qu'ils traversent en biais. *)
-let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brins = 1.) ?(par_traversees = false) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
+let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brins = 1.) ?(par_traversees = false) ?(adapte = false) ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre) ~suffixe =
   let i = sigma.Tresses.indice in
   let nb = film.Film.nb_trous in
   let d_avant = film.Film.dispositions.(film.Film.etape) in
@@ -340,7 +340,7 @@ let demi_tour ?(marge_large = false) ?(ralenti = true) ?(croisement = 1.) ?(brin
     if Maillage.valide m then begin
       let maillage, courbes = (if par_traversees then Maillage.delaunay_par_traversees else Maillage.delaunay) m film.Film.courbes in
       let e = brins *. (d_avant.Film.ecart +. (u1 *. (d_apres.Film.ecart -. d_avant.Film.ecart))) in
-      Some (Film.tend { film with Film.maillage; courbes } 0.15 e)
+      Some (Film.tend ~adapte { film with Film.maillage; courbes } 0.15 e)
     end
     else if profondeur >= 12 then None
     else
@@ -387,7 +387,7 @@ let echange_courbes film i =
 let compte_tendus = ref 0
 
 (* [tendu] (vrai par défaut) : les trous suivent d'abord le chemin tendu ; faux : toujours le chemin entier le long des lacets. *)
-let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_large ?ralenti ?croisement ?(brins = 1.) ?par_traversees ~rendu tresse =
+let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_large ?ralenti ?croisement ?(brins = 1.) ?par_traversees ?adapte ~rendu tresse =
   let vitesse = match vitesse with Some v -> v | None -> Film.vitesse_par_defaut *. largeur /. 800. in
   compte_tendus := 0;
   let nb = List.fold_left (fun m (l : Tresses.sigma Tresses.lettre) -> max m l.indice) 1 tresse + 1 in
@@ -405,7 +405,7 @@ let film ?vitesse ?(hauteur = 800.) ?(largeur = 800.) ?(tendu = true) ?marge_lar
   for j = 0 to m - 1 do
     let sigma = lettres.(m - 1 - j) and suffixe = Array.to_list (Array.sub lettres (m - j) j) in
     let attendus = Array.to_list (Tresses.calcule_autofn_de_tresse ~nb_trous:nb (sigma :: suffixe)) in
-    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ?croisement ~brins ?par_traversees ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
+    let essais tension = List.filter_map (fun cote -> Option.map (fun r -> (cote, r)) (demi_tour ?marge_large ?ralenti ?croisement ~brins ?par_traversees ?adapte ~vitesse ~cote ~tension !film sigma ~suffixe)) [ 1.; -1. ] in
     let juste (fin, _) =
       let i = sigma.Tresses.indice in
       List.find_opt (fun f -> Film.mots f = attendus) [ echange_courbes fin i; fin ]

@@ -43,7 +43,7 @@ let borne x a b = Float.min (Float.max x a) b
    1. Pour chaque point d'arête, sa nouvelle place souhaitée et le sinus de l'angle sous lequel le brin traverse
       l'arête ; tout est calculé sur l'état de départ, rangé par arête.
    2. Arête par arête : les points gardent leur ordre et leur espacement minimal (régression monotone bornée). *)
-let tend_courbes ?degagement ?(portee_sinus = 0.) m courbes taux ecart =
+let tend_courbes ?degagement ?(portee_sinus = 0.) ?(adapte = false) m courbes taux ecart =
   let degagement = Option.value degagement ~default:ecart in
   let pos = m.Maillage.pos in
   let courbes = Array.of_list (List.map Array.of_list courbes) in
@@ -88,10 +88,16 @@ let tend_courbes ?degagement ?(portee_sinus = 0.) m courbes taux ecart =
       (* écart le long de l'arête entre deux voisins : ecart / sinus, pour qu'ils restent à ecart l'un de l'autre
          perpendiculairement aux brins même si ceux-ci traversent l'arête en biais *)
       let ecarts = Array.init (max 0 (m - 1)) (fun j -> ecart /. Float.max ((sinus j +. sinus (j + 1)) /. 2.) 0.3) in
-      let place = Float.max (longueur -. (2. *. marge)) 0. in
       let somme = Array.fold_left ( +. ) 0. ecarts in
-      let dispo = place *. float m /. float (m + 1) in
-      let ecarts = if somme > dispo then Array.map (fun g -> g *. dispo /. somme) ecarts else ecarts in
+      (* [adapte] : sur une arête saturée (marges et écarts plus longs qu'elle), marges et écarts rétrécissent ensemble, les brins se
+         répartissent sur toute l'arête ; sinon, les marges gardent leur longueur et seuls les écarts rétrécissent *)
+      let marge, ecarts =
+        if adapte && m > 0 && (2. *. marge) +. somme > 0.98 *. longueur then
+          let f = 0.98 *. longueur /. ((2. *. marge) +. somme) in (marge *. f, Array.map (fun g -> g *. f) ecarts)
+        else
+          let place = Float.max (longueur -. (2. *. marge)) 0. in
+          let dispo = place *. float m /. float (m + 1) in
+          (marge, if somme > dispo then Array.map (fun g -> g *. dispo /. somme) ecarts else ecarts) in
       let cumul = Array.make m 0. in
       for j = 1 to m - 1 do cumul.(j) <- cumul.(j - 1) +. ecarts.(j - 1) done;
       let total = if m = 0 then 0. else cumul.(m - 1) in
@@ -105,8 +111,8 @@ let tend_courbes ?degagement ?(portee_sinus = 0.) m courbes taux ecart =
     par_arete;
   Array.to_list (Array.map Array.to_list courbes)
 
-let tend ?degagement ?portee_sinus film taux ecart =
-  { film with courbes = tend_courbes ?degagement ?portee_sinus film.maillage film.courbes taux ecart }
+let tend ?degagement ?portee_sinus ?adapte film taux ecart =
+  { film with courbes = tend_courbes ?degagement ?portee_sinus ?adapte film.maillage film.courbes taux ecart }
 
 let abscisses film u =
   let a = film.dispositions.(film.etape) and mi = film.milieux.(film.etape)
@@ -194,7 +200,7 @@ let arrondi x =
   let r = Float.round x in
   if Float.abs (x -. Float.trunc x) = 0.5 then 2. *. Float.round (x /. 2.) else r
 
-let lettre ?images ?(sous_pas = 2) ?(taux = 0.15) ?vitesse ?(par_traversees = false) ?(facteur_ecart = 1.) ?rendu film sigma =
+let lettre ?images ?(sous_pas = 2) ?(taux = 0.15) ?vitesse ?(par_traversees = false) ?(facteur_ecart = 1.) ?(adapte = false) ?rendu film sigma =
   let us, longueurs = chemin_des_trous film sigma in
   let total = longueurs.(Array.length longueurs - 1) in
   let images =
@@ -216,7 +222,7 @@ let lettre ?images ?(sous_pas = 2) ?(taux = 0.15) ?vitesse ?(par_traversees = fa
       let maillage, courbes =
         (if par_traversees then Maillage.delaunay_par_traversees else Maillage.delaunay) film.maillage film.courbes
       in
-      let film = tend { film with maillage; courbes } taux ecart in
+      let film = tend ~adapte { film with maillage; courbes } taux ecart in
       (match rendu with Some f when pas mod sous_pas = 0 -> f film ecart | _ -> ());
       boucle (pas + 1) film
     end

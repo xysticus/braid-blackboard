@@ -44,15 +44,17 @@ type t = {
   courbes : courbe list;
 }
 
-val tend : ?degagement:float -> ?portee_sinus:float -> t -> float -> float -> t
+val tend : ?degagement:float -> ?portee_sinus:float -> ?adapte:bool -> t -> float -> float -> t
 (** [tend film taux ecart] : un pas de tension. Chaque point est tiré, d'une fraction [taux] du chemin, vers
     l'endroit de son arête où ses deux voisins sont alignés avec lui ; puis, arête par arête, les points gardent
     leur ordre et restent à [ecart] les uns des autres perpendiculairement aux brins (ecart / sinus le long de
     l'arête, sinus borné à 0,3) et à [degagement] (par défaut [ecart]) des sommets. [portee_sinus] > 0 : le sinus
-    est mesuré avec des points du brin à au moins cette distance. *)
+    est mesuré avec des points du brin à au moins cette distance. [adapte] (faux par défaut ; essai du banc) : sur une arête
+    trop courte pour ses marges et ses écarts, marges et écarts rétrécissent ensemble et les brins se répartissent sur toute
+    l'arête (sinon seuls les écarts rétrécissent, les brins s'entassent entre les deux marges). *)
 
 val tend_courbes :
-  ?degagement:float -> ?portee_sinus:float -> Maillage.t -> courbe list -> float -> float -> courbe list
+  ?degagement:float -> ?portee_sinus:float -> ?adapte:bool -> Maillage.t -> courbe list -> float -> float -> courbe list
 (** [tend_courbes maillage courbes taux ecart] : le même pas de tension, sur un maillage et des courbes. Pas de
     fonction à part en Python : les films d'arcs ([Arcs]) héritent de [Film.tend] ; ici ils l'appellent. *)
 
@@ -75,13 +77,13 @@ val arrondi : float -> float
 (** Le [round] du Python : au plus proche, et à l'entier pair en cas d'égalité ([arrondi 12.5 = 12.]). *)
 
 val lettre :
-  ?images:int -> ?sous_pas:int -> ?taux:float -> ?vitesse:float -> ?par_traversees:bool -> ?facteur_ecart:float ->
+  ?images:int -> ?sous_pas:int -> ?taux:float -> ?vitesse:float -> ?par_traversees:bool -> ?facteur_ecart:float -> ?adapte:bool ->
   ?rendu:(t -> float -> unit) -> t -> Tresses.sigma Tresses.lettre -> t * int
 (** Un demi-tour à vitesse constante : à chaque sous-pas, [place], contrôle qu'aucun triangle ne s'est retourné
     (sinon [Failure]), [delaunay], [tend]. [rendu film ecart] est appelé à chaque image (tous les [sous_pas]
     sous-pas). Rend le film et le nombre d'images. [facteur_ecart] (1 par défaut ; le banc d'essai : 0,7 ou 1,4) multiplie l'écart que la tension garde entre
     brins. [par_traversees] (faux par défaut, comme le Python) : les arêtes sont
-    aussi retournées pour que les brins aient moins d'arêtes à traverser ([Maillage.delaunay_par_traversees]). *)
+    aussi retournées pour que les brins aient moins d'arêtes à traverser ([Maillage.delaunay_par_traversees]). [adapte] : la tension de [tend]. *)
 
 val portions_du_clou : t -> courbe -> ((int * int) * float) list
 (** Les deux bouts d'une courbe attachés au clou : [((début, fin), x)], les indices [début .. fin - 1] des points

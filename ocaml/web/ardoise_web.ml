@@ -174,13 +174,17 @@ let bissectrices = ref false
    ([Maillage.delaunay_par_traversees]). *)
 let par_traversees = ref false
 
-(* Le mode sans ses options de dessin de la triangulation, et les options rangées dans [facteur_brins], [bissectrices] et [par_traversees]. *)
+(* Essai du banc (suffixe _adapte) : la tension à écart adapté ([Film.tend ~adapte]). *)
+let adapte = ref false
+
+(* Le mode sans ses options de dessin de la triangulation, et les options rangées dans [facteur_brins], [bissectrices], [par_traversees] et [adapte]. *)
 let lit_brins nom =
   let morceaux = String.split_on_char '_' nom in
   facteur_brins := if List.mem "brinsserre" morceaux then 0.7 else if List.mem "brinslarge" morceaux then 1.4 else 1.;
   bissectrices := List.mem "bissect" morceaux;
   par_traversees := List.mem "traversees" morceaux;
-  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge" && m <> "bissect" && m <> "traversees") morceaux)
+  adapte := List.mem "adapte" morceaux;
+  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge" && m <> "bissect" && m <> "traversees" && m <> "adapte") morceaux)
 
 (* Le trait suit l'écart entre brins : au plus 70 % de cet écart (brins serrés : trait plus fin), comme Dessin.cadre. La détente du banc garde
    entre brins 6 px, à l'échelle de [facteur_brins]. *)
@@ -203,7 +207,7 @@ let joue_triangulation ?(debut_de_lettre = fun (_ : int) -> ()) tresse ~sous_pas
     List.fold_left
       (fun film sigma ->
         debut_de_lettre !k;   (* le numéro de l'image de départ de cette lettre (celle d'avant son demi-tour) *)
-        fst (Film.lettre ~sous_pas ~par_traversees:!par_traversees ~facteur_ecart:!facteur_brins ~rendu:(fun f e -> incr k; rendu f e !k) film sigma))
+        fst (Film.lettre ~sous_pas ~par_traversees:!par_traversees ~adapte:!adapte ~facteur_ecart:!facteur_brins ~rendu:(fun f e -> incr k; rendu f e !k) film sigma))
       film tresse
   in
   debut_de_lettre !k;   (* et la dernière image du film *)
@@ -303,7 +307,7 @@ let film_tresse mode mot rendu =
           let a o = List.mem o (String.split_on_char '_' mode) in
           let croisement = if a "croisserre" then 0.6 else if a "croislarge" then 1.6 else 1. in
           let brins = !facteur_brins in   (* lu par [lit_brins] à l'entrée *)
-          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) ~croisement ~brins ~par_traversees:!par_traversees tresse
+          Suffixes.film ~hauteur:cote ~largeur:cote ~tendu:(not (a "entier")) ~marge_large:(a "marge") ~ralenti:(not (a "vif")) ~croisement ~brins ~par_traversees:!par_traversees ~adapte:!adapte tresse
             ~rendu:(fun f e lettre pas nb ->
               (* la détente du banc garde entre brins l'écart de l'image (6 px), à la même échelle, et part de la ligne brisée (voir image_triangulation) *)
               let im = image_triangulation ~bruts:true f e in

@@ -564,6 +564,7 @@ function brancheCommandes() {
   $('s-brins').onchange = (e) => { etat.brins = e.target.value; etat.reprise = etat.k; lance(etat.mot); };   // l'écart des brins
   $('c-bissect').onchange = (e) => { etat.bissect = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : les bissectrices des angles obtus
   $('c-traversees').onchange = (e) => { etat.traversees = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : les retournements par traversées
+  $('c-adapte').onchange = (e) => { etat.adapte = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : la tension à écart adapté
   $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
   // l'algorithme du raccord des lacets conformes : un seul à la fois (boutons radio)
@@ -638,7 +639,7 @@ function indisponible(id) {
 }
 
 // L'option d'écart des brins (menu « brins ») en suffixe du mode : _brinsserre, _brinslarge, ou rien.
-const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat.brins : '') + (etat.bissect ? '_bissect' : '') + (etat.traversees ? '_traversees' : '');
+const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat.brins : '') + (etat.bissect ? '_bissect' : '') + (etat.traversees ? '_traversees' : '') + (etat.adapte ? '_adapte' : '');
 
 function metsAJourOptions() {
   $('reglages-retractation').hidden = etat.film !== 'retractation';
@@ -1286,7 +1287,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (['serre', 'large'].includes(q.get('croisement'))) { etat.croisement = q.get('croisement'); $('s-croisement').value = etat.croisement; }
     if (['serre', 'large'].includes(q.get('brins'))) { etat.brins = q.get('brins'); $('s-brins').value = etat.brins; }
     if (q.has('bissect')) { etat.bissect = true; $('c-bissect').checked = true; }
-    if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; } }
+    if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; }
+    if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; } }
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous
   if (new URLSearchParams(location.search).has('curseurs')) { etat.film = 'curseurs'; $('film').value = 'curseurs'; }   // ?curseurs : on fait coulisser les trous soi-même
   if (new URLSearchParams(location.search).has('locale')) { etat.locale = true; $('c-locale').checked = true; }   // ?locale : la détente locale
