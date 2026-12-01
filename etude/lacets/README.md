@@ -316,3 +316,11 @@ L'utilisateur, en « large » sur `1 -2 1 -2 1 -2 3 -1 2` : « à l'œil c'est b
 croisements après la détente : faute de place sur l'axe, les coudes arrondis de deux brins voisins se chevauchent (10 images en natif, aucune
 en ligne brisée) ; comme pour les suffixes animés, le film « triangulation » donne aussi sa ligne brisée (`lacets_bruts`) et la détente part
 d'elle : plus aucun croisement (4 min 38 s de calcul détendu).
+
+**Les bissectrices des angles obtus** (2026-12-01, idée de l'utilisateur, après l'échec des rayons réguliers). Case « bissectrices » du groupe
+« Brins » (`?bissect`, suffixe `_bissect` du mode ; `ocaml/lib/bissectrices.ml`) : avant le dessin de chaque image des films « triangulation »,
+« triangulation à l'envers » et des suffixes animés, chaque triangle de l'éventail d'un trou dont l'angle au trou dépasse 90° est coupé par la
+bissectrice de cet angle jusqu'au côté opposé, puis les lacets sont tendus sur les arêtes qui passent à moins de trois écarts d'un trou.
+Peu de coupes (1,6 à 3,2 par image), aucun croisement ; sur `1 -2 1 -2 1 -2 3 -1 2`, la dernière image n'a plus de coin pincé autour du trou de
+gauche, les brins l'entourent à écart régulier. 11,7 s de calcul dans le banc au lieu de 2,7 s. Sans effet avec la détente (elle part de la
+ligne brisée d'avant les coupes).

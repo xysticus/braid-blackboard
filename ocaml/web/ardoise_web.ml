@@ -167,15 +167,20 @@ let image_arcs rubans (film : Arcs.t) =
    de [statique] et de [film] (un worker ne calcule qu'un film à la fois). *)
 let facteur_brins = ref 1.
 
-(* Le mode sans son option d'écart des brins, et l'option rangée dans [facteur_brins]. *)
+(* Essai du banc (suffixe _bissect) : avant le dessin, les angles obtus des éventails des trous coupés par leurs bissectrices (Bissectrices). *)
+let bissectrices = ref false
+
+(* Le mode sans ses options de dessin de la triangulation, et les options rangées dans [facteur_brins] et [bissectrices]. *)
 let lit_brins nom =
   let morceaux = String.split_on_char '_' nom in
   facteur_brins := if List.mem "brinsserre" morceaux then 0.7 else if List.mem "brinslarge" morceaux then 1.4 else 1.;
-  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge") morceaux)
+  bissectrices := List.mem "bissect" morceaux;
+  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge" && m <> "bissect") morceaux)
 
 (* Le trait suit l'écart entre brins : au plus 70 % de cet écart (brins serrés : trait plus fin), comme Dessin.cadre. La détente du banc garde
    entre brins 6 px, à l'échelle de [facteur_brins]. *)
 let image_triangulation (film : Film.t) ecart =
+  let film = if !bissectrices then Bissectrices.applique film ecart else film in
   let brin = Float.min (3. *. film.largeur /. 400.) (Float.max 1. (0.7 *. ecart)) in
   let pos = film.maillage.Triangulation.Maillage.pos in
   image ~brin ~ecart:(6. *. !facteur_brins) ~construction:(aretes_a_plat film.maillage) (Film.polylignes film) (Film.positions_des_trous film) pos.(film.clou)
