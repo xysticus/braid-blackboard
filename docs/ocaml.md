@@ -112,5 +112,6 @@ raccourci est permis si la suite simplifiée de ses passages au-dessus des obsta
 les autres trous et p et q eux-mêmes, les tours autour de p au départ et de q à l'arrivée ignorés) est celle du morceau qu'il remplace, et s'il
 reste écarté du reste du chemin (sinon p et q se frôlent plusieurs fois). Vitesse constante : 6 px par image pour 800 de large, de 12 à 2 000
 images par lettre ; chaque image porte sa lettre, son rang et le nombre d'images de sa lettre. Mode `suffixes_anime` (`suffixes_anime_entier` :
-sans chemin tendu) de `ardoise_web.ml` ; la page du banc les détend image par image si la case « détendu » est cochée (mode `…_detendu`,
+sans chemin tendu ; autres options en suffixes du mode : `_marge`, chemin tendu à 1,2 écart des autres trous au lieu de 0,6 ; `_vif`, sans
+ralenti) de `ardoise_web.ml` ; la page du banc les détend image par image si la case « détendu » est cochée (mode `…_detendu`,
 `filmDetenduParImages` de `web/travail.js`). Détail : `etude/lacets/README.md`.
