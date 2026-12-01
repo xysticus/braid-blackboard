@@ -257,27 +257,70 @@ let demi_tour ~vitesse ~cote ~tension film (sigma : Tresses.sigma Tresses.lettre
     end
   in
   let c = Array.of_list (densifie 2. (Array.to_list brut)) in
-  let n = Array.length c in
-  let chemin_p = c and chemin_q = decale (cote *. Float.min (0.4 *. ecart) (0.4 *. r0)) (Array.init n (fun k -> c.(n - 1 - k))) in
-  let y = p.y in
-  (* les places au temps u, en deux temps : d'abord p et q s'échangent le long de leurs chemins, les autres trous immobiles (le côté où q
-     passe décide seul du sens du demi-tour) ; puis tous glissent sur l'axe vers les places du nouvel état (dans l'ordre, sans se croiser) *)
-  let longueur = Array.fold_left (fun (s, prec) t -> (s +. longueur_de prec t, t)) (0., c.(0)) c |> fst in
-  let depart_axe j = if j = a then q.x else if j = b then p.x else d_avant.Film.abscisses.(j) in
-  let arrivee_axe j = if j = a then d_apres.Film.abscisses.(b) else if j = b then d_apres.Film.abscisses.(a) else d_apres.Film.abscisses.(j) in
-  let glissement = Array.fold_left Float.max 1. (Array.init nb (fun j -> Float.abs (arrivee_axe j -. depart_axe j))) in
-  let u1 = longueur /. (longueur +. glissement) in
-  let position_du_trou u j =
-    if u <= u1 then begin
-      let v = u /. u1 in
-      if j = a then au chemin_p v else if j = b then au chemin_q v else { x = d_avant.Film.abscisses.(j); y }
-    end
-    else let w = lisse ((u -. u1) /. (1. -. u1)) in { x = depart_axe j +. (w *. (arrivee_axe j -. depart_axe j)); y }
+  (* le mouvement, en quatre temps : approche (p et q avancent l'un vers l'autre le long du chemin, jusqu'à ρ d'un point de rencontre choisi
+     là où les autres trous et le clou sont le plus loin), demi-tour autour de leur milieu sur un cercle de rayon ρ (sens [cote] : σᵢ ou σᵢ⁻¹),
+     joué au ralenti, départ (chacun jusqu'à la place de l'autre), glissement de tous vers les places du nouvel état. (Avant : q passait à côté
+     de p, décalé de quelques pixels : ils se croisaient de trop près, et trop vite.) *)
+  let cu = Array.make (Array.length c) 0. in
+  for k = 1 to Array.length c - 1 do cu.(k) <- cu.(k - 1) +. longueur_de c.(k - 1) c.(k) done;
+  let l = cu.(Array.length c - 1) in
+  let a_l s =
+    let s = Float.max 0. (Float.min l s) and k = ref 0 in
+    while !k < Array.length c - 2 && cu.(!k + 1) < s do incr k done;
+    let d = cu.(!k + 1) -. cu.(!k) in
+    let f = if d < 1e-12 then 0. else (s -. cu.(!k)) /. d in
+    { x = c.(!k).x +. (f *. (c.(!k + 1).x -. c.(!k).x)); y = c.(!k).y +. (f *. (c.(!k + 1).y -. c.(!k).y)) }
   in
-  let longueur = longueur +. glissement in
-  (* la vitesse constante : le nombre d'images est proportionnel au chemin (échange et glissement), entre 12 et 1000 (seul un chemin entier de
+  let clou = film.Film.maillage.Maillage.pos.(film.Film.clou) in
+  let autres = clou :: List.filteri (fun k _ -> k <> a && k <> b) (Array.to_list trous) in
+  let degagement s = let m = a_l s in List.fold_left (fun acc o -> Float.min acc (longueur_de o m)) infinity autres in
+  let s_m = ref (l /. 2.) in
+  (* sur presque tout le chemin (de 8 à 92 %), là où il y a le plus de place pour le cercle du demi-tour *)
+  for k = 0 to 80 do
+    let s = l *. (0.08 +. (0.84 *. float k /. 80.)) in
+    let place s = Float.min (degagement s) (Float.min s (l -. s)) in
+    if place s > place !s_m then s_m := s
+  done;
+  let s_m = !s_m in
+  let e800 = film.Film.largeur /. 800. in
+  let rho = Float.min (Float.max (2. *. ecart) (14. *. e800)) (40. *. e800) in
+  let rho = Float.min rho (Float.min (0.7 *. degagement s_m) (0.45 *. Float.min s_m (l -. s_m))) in
+  let pa = a_l (s_m -. rho) and qa = a_l (s_m +. rho) in
+  let centre = { x = (pa.x +. qa.x) /. 2.; y = (pa.y +. qa.y) /. 2. } and r = longueur_de pa qa /. 2. in
+  let angle0 = Float.atan2 (pa.y -. centre.y) (pa.x -. centre.x) in
+  (* le ralenti du demi-tour : il dure comme un chemin [1 / lent] fois plus long que son arc *)
+  let lent = 0.35 in
+  let l1 = Float.max (s_m -. rho) (l -. s_m -. rho) and l2 = Float.pi *. r /. lent in
+  let l3 = l1 in
+  let avant = Film.positions_des_trous film in
+  let place_echangee j = if j = a then avant.(b) else if j = b then avant.(a) else avant.(j) in
+  let arrivee j = let k = if j = a then b else if j = b then a else j in { x = d_apres.Film.abscisses.(k); y = avant.(j).y } in
+  let glissement = Array.fold_left Float.max 1. (Array.init nb (fun j -> longueur_de (place_echangee j) (arrivee j))) in
+  let longueur = l1 +. l2 +. l3 +. glissement in
+  let position_du_trou u j =
+    let t = u *. longueur in
+    if t > l1 +. l2 +. l3 then begin
+      let w = lisse ((t -. l1 -. l2 -. l3) /. glissement) and d = place_echangee j and f = arrivee j in
+      { x = d.x +. (w *. (f.x -. d.x)); y = d.y +. (w *. (f.y -. d.y)) }
+    end
+    else if j <> a && j <> b then avant.(j)
+    else if t <= l1 then begin
+      let f = t /. Float.max 1e-9 l1 in
+      if j = a then a_l (f *. (s_m -. rho)) else a_l (l -. (f *. (l -. s_m -. rho)))
+    end
+    else if t <= l1 +. l2 then begin
+      let th = angle0 +. (cote *. Float.pi *. lisse ((t -. l1) /. l2)) in
+      let pp = { x = centre.x +. (r *. cos th); y = centre.y +. (r *. sin th) } in
+      if j = a then pp else { x = (2. *. centre.x) -. pp.x; y = (2. *. centre.y) -. pp.y }
+    end
+    else begin
+      let f = (t -. l1 -. l2) /. Float.max 1e-9 l3 in
+      if j = a then a_l (s_m +. rho +. (f *. (l -. s_m -. rho))) else a_l ((s_m -. rho) *. (1. -. f))
+    end
+  in
+  (* la vitesse constante : le nombre d'images est proportionnel au chemin (échange et glissement), entre 12 et 2000 (seul un chemin entier de
      secours, très long, est accéléré) *)
-  let images = max 12 (min 1000 (int_of_float (Float.round (longueur /. vitesse)))) in
+  let images = max 12 (min 2000 (int_of_float (Float.round (longueur /. vitesse)))) in
   let sous_pas = max (4 * images) (int_of_float (Float.ceil (longueur /. 1.5))) in
   let rendus = ref [] in
   (* un pas de u0 à u1 : les trous à leurs places de u1, puis Delaunay et un peu de tension ; si un triangle se retourne (deux trous qui

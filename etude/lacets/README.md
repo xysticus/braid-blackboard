@@ -281,3 +281,12 @@ q à l'arrivée sont ignorés (un arc qui s'enroule autour de son bout se dérou
 passent alors par le chemin tendu (14 sur 14 sur cette tresse, 9 sur 9 sur la tresse chargée), mots justes sur dix mots ; le plafond monte à
 1 000 images pour qu'aucun chemin tendu ne soit accéléré (la dernière lettre : 4 515 px, 752 images). 11 s en natif, 21 s en
 JavaScript pour ses 14 lettres.
+
+**Détente et demi-tour au ralenti** (2026-12-01, demandes de l'utilisateur). La case « détendu » (groupe « Détente ») s'applique aussi aux
+suffixes animés : chaque image du film de la triangulation est détendue à part, sur plusieurs workers (`filmDetenduParImages` de
+`web/travail.js`, réglages de l'ancienne triangulation détendue : écart 6 px, 150 itérations) ; aucun trou sauté (mots relus aux images clés
+inchangés), croisements presque tous dans l'éventail du clou. Sur `1 -2 1 -2 1 -2 3 -1 2`, les deux trous qui s'échangent se croisaient à 6
+à 18 px : ils avancent maintenant l'un vers l'autre jusqu'à un point de rencontre choisi là où les autres trous et le clou sont le plus loin, y
+font un demi-tour autour de leur milieu sur un cercle de 22 à 40 px de rayon, joué environ trois fois plus lentement, puis repartent (43 à
+80 px entre eux) ; plafond à 2 000 images par lettre. 3 148 images pour cette tresse : 6,2 s de calcul dans Firefox sans détente, 2 min 18 s
+avec. Le chemin peut encore longer un autre trou à 0,6 écart entre brins (12 à 30 px dans les méandres serrés).

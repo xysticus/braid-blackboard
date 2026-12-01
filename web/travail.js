@@ -138,10 +138,13 @@ function imageFixe(mode, mot) {
 }
 
 function filmDetenduParImages(base, mot) {
-  const fixe = imageFixe(base + '_detendu', mot);
-  if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
-  const image = enFloat32(fixe);
-  postMessage({ type: 'statique', image }, tampons(image));
+  // les suffixes animés (banc d'essai) n'ont pas d'image fixe à part
+  if (!base.startsWith('suffixes')) {
+    const fixe = imageFixe(base + '_detendu', mot);
+    if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
+    const image = enFloat32(fixe);
+    postMessage({ type: 'statique', image }, tampons(image));
+  }
   const nb = Math.max(1, Math.min(8, (self.navigator.hardwareConcurrency || 2) - 1));
   const aides = [], enAttente = new Map(), pretes = [];
   let suivante = 0, total = 0, envoyees = 0, revenues = 0, croisements = 0, messageFilm = null;
@@ -179,6 +182,7 @@ function filmDetenduParImages(base, mot) {
     envoyees++;
   });
   messageFilm = message || '';
+  total = envoyees;   // le nombre d'images réellement produites (le total annoncé n'est qu'une estimation pour les suffixes animés)
   rend();
 }
 
@@ -619,6 +623,8 @@ onmessage = (e) => {
   if (mode === 'triangulation_envers') { filmEnvers(mot); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'suffixes') { filmSuffixes(mot); return; }
+  // banc d'essai : les suffixes animés détendus, chaque image détendue à part (comme la triangulation détendue d'avant la v1.8)
+  if (/^suffixes_anime(_entier)?_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
   if (mode === 'suffixes_anime' || mode === 'suffixes_anime_entier') {   // banc d'essai : les demi-tours le long des lacets (Suffixes) ; _entier : sans le chemin tendu ; pas d'image fixe à part
     const message = self.ardoise.film(mode, mot, (im, k, total) => { const f = enFloat32(im); postMessage({ type: 'image', image: f, k, total }, tampons(f)); });
     postMessage({ type: 'fini', message, erreur: false });

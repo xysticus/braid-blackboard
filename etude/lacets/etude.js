@@ -604,7 +604,7 @@ function choisitRaccord(valeur, relance = true) {
   metsAJourOptions();
   if (relance) { etat.reprise = etat.k; lance(etat.mot); }
 }
-const FILMS_DETENDUS = ['conforme', 'triangulation', 'diagramme'];
+const FILMS_DETENDUS = ['conforme', 'triangulation', 'diagramme', 'suffixes_anime'];
 
 // L'essai du raccord en cours (le premier dans l'ordre où calcule choisit le mode), ou null.
 function essaiEnCours() {
@@ -1219,7 +1219,7 @@ function calcule(mot) {
       termine(d.message, (performance.now() - t0) / 1000);
     }
   };
-  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film === 'suffixes_anime' ? (etat.tendu === false ? 'suffixes_anime_entier' : 'suffixes_anime') : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
+  if (etat.film !== 'conforme') { w.postMessage({ mode: (etat.film === 'triangulation_envers' || etat.film.startsWith('triangulation_cordes') || etat.film === 'retractation' || etat.film === 'suffixes') ? etat.film : etat.film === 'suffixes_anime' ? 'suffixes_anime' + (etat.tendu === false ? '_entier' : '') + (etat.detendu ? '_detendu' : '') : etat.film + (etat.detendu ? '_detendu' : ''), mot, graine: etat.film === 'retractation' && etat.ordre !== 'naturel' ? etat.graine : undefined, ordre: etat.ordre }); return; }   // triangulation, diagramme ; graine : l'ordre de la rétractation
   w.postMessage({ mode: (etat.pur ? (etat.detendu ? 'conforme_pur_detendu' : 'conforme_pur') : etat.souple ? 'conforme_souple' : etat.sansMaillage ? 'conforme_sans_maillage' : etat.satellites ? 'conforme_satellites' : etat.libre ? 'conforme_libre' : etat.detendu ? (etat.locale ? 'conforme_detendu_local' : 'conforme_detendu') : 'conforme') + (etat.etude && !etat.pur ? '+etude' : ''), mot });   // libre : les arcs ne passent plus par les fantômes (voir Raccord.lignes ~sans_fantomes)
 }
 
