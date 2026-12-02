@@ -10,7 +10,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 4, lettres: 6 }, pixels: { brins: 5, lettres: 10 } };
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -253,7 +253,9 @@ const Styles = (() => {
   const TAILLES = { fin: 4, moyen: 6, gros: 9 };
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-  function pixels(ctx, image, rect, opts) {
+  // Les pixels d'une image (RVBA, une case de la grille = un pixel) : { pix, cols, lignes, cote } ; dessinés par [pixels], encodés par
+  // l'export GIF.
+  function grillePixels(image, rect, opts) {
     const cote = TAILLES[opts.grain] || TAILLES.moyen;
     const cols = Math.round(rect.l / cote), lignes = Math.round(rect.h / cote);
     const versGrille = (x, y) => [(x - rect.x0) / cote, (y - rect.y0) / cote];
@@ -295,6 +297,11 @@ const Styles = (() => {
         if (d <= 1) pose(cx + dx, cy + dy, PIXELS.clou); else if (d === 2) pose(cx + dx, cy + dy, PIXELS.bordClou);
       }
     }
+    return { pix, cols, lignes, cote };
+  }
+
+  function pixels(ctx, image, rect, opts) {
+    const { pix, cols, lignes, cote } = grillePixels(image, rect, opts);
     const hors = document.createElement('canvas');
     hors.width = cols; hors.height = lignes;
     hors.getContext('2d').putImageData(new ImageData(pix, cols, lignes), 0, 0);
@@ -322,5 +329,58 @@ const Styles = (() => {
     return '';
   }
 
-  return { _interne: { chemins, ecarteur, sansCoins }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
+  // Le film en GIF animé (pixel art) : chaque image du film redessinée en pixels, agrandie sans lissage d'un facteur entier (environ 600 px de
+  // côté), [ips] images par seconde ; [avance(k, total)] est appelé de temps en temps (rend une promesse : le navigateur respire). Rend un Blob.
+  async function gifPixels(images, vue, opts, ips, avance) {
+    const rect = rectangleVu(vue);
+    const encodeur = new Gif();
+    let facteur = 1;
+    for (let k = 0; k < images.length; k++) {
+      const g = grillePixels(images[k], rect, opts);
+      if (k === 0) { facteur = Math.max(1, Math.round(600 / g.cols)); encodeur.debut(g.cols, g.lignes, facteur, ips); }
+      encodeur.image(g.pix);
+      if (k % 8 === 7) await avance(k + 1, images.length);
+    }
+    return encodeur.fin();
+  }
+
+  // Le film en GIF animé (ASCII art) : chaque image dessinée en caractères sur une toile hors écran d'environ 600 px de large, puis ramenée à
+  // une palette fixe (le fond et huit nuances de chaque couleur du style, du fond à la couleur pleine : le lissage du texte ne crée que ces
+  // nuances), sans perte au-delà ; même grille que dans le banc (affinée pour tout le film si deux trous se croisent de près).
+  async function gifAscii(images, vue, opts, ips, avance) {
+    const rect = rectangleVu(vue);
+    const L = 600, H = Math.round(L * rect.h / rect.l), e = L / rect.l;
+    const toile = document.createElement('canvas');
+    toile.width = L; toile.height = H;
+    const ctx = toile.getContext('2d', { willReadFrequently: true });
+    const palette = [hexa(ASCII.fond)];
+    for (const c of [ASCII.grain, ASCII.trou, ASCII.clou, ...ASCII.lacets]) {
+      const f = hexa(ASCII.fond), v = hexa(c);
+      for (let t = 1; t <= 8; t++) palette.push(f.map((a, i) => Math.round(a + (v[i] - a) * t / 8)));
+    }
+    const memo = new Map();
+    const proche = (r, g, b) => {
+      const cle = (r << 16) | (g << 8) | b;
+      let k = memo.get(cle);
+      if (k === undefined) {
+        let m = Infinity;
+        palette.forEach((p, i) => { const d = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (d < m) { m = d; k = i; } });
+        memo.set(cle, k);
+      }
+      return palette[k];
+    };
+    const encodeur = new Gif();
+    encodeur.debut(L, H, 1, ips);
+    for (let k = 0; k < images.length; k++) {
+      ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
+      ascii(ctx, images[k], rect, { ...opts, images });
+      const d = ctx.getImageData(0, 0, L, H).data;
+      for (let i = 0; i < d.length; i += 4) { const p = proche(d[i], d[i + 1], d[i + 2]); d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; }
+      encodeur.image(d);
+      if (k % 4 === 3) await avance(k + 1, images.length);
+    }
+    return encodeur.fin();
+  }
+
+  return { gifPixels, gifAscii, _interne: { chemins, ecarteur, sansCoins, grillePixels }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
 })();

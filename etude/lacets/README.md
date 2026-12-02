@@ -410,7 +410,7 @@ jour : chaque faisceau aussi large que ses brins sur l'arête (des éventails, p
 sans resserrement (les aiguillages se décrochaient) ; les brins extrêmes cherchés à chaque bout (ils pouvaient s'échanger : voie tordue en
 nœud papillon).
 
-**L'ASCII art** (tous les films à lacets ; au plus 4 brins et 6 lettres). Les lacets dessinés sont posés sur une grille de caractères (84
+**L'ASCII art** (tous les films à lacets ; au plus 5 brins et 8 lettres ; 4 et 6 au premier essai). Les lacets dessinés sont posés sur une grille de caractères (84
 colonnes, 110 en fin, 60 en gros ; police à chasse fixe, case 1,17 fois plus haute que large), après un *écarteur* : autour de chaque trou,
 l'application radiale d ↦ R + d (D − R) / D jusqu'à D = 2 R (l'identité au-delà), croissante, égale à R au trou : un homéomorphisme du plan
 privé du trou, qui garde l'ordre des brins et ne fait passer aucun brin de l'autre côté ; disques d'influence disjoints (D au plus 0,45 fois
@@ -426,3 +426,14 @@ sauge, ambre. Bouton « copier le texte » : l'image en cours dans le presse-pap
 couleur du lacet ; fond nuit tramé (Bayer 4 × 4) avec des étoiles fixes ; trous en fosse sombre au bord crème (rapetissés quand l'écarteur a
 moins de place : leur bord reste à plus de √2 case de tout lacet) ; clou en losange doré. Vérifié sur les mêmes films, grains fin, moyen et
 gros : aucun pixel de lacet sous un trou.
+
+**Le pixel art en GIF animé** (2026-12-02, demande de l'utilisateur). Bouton « ⤓ GIF » du groupe « Style » en pixel art : tout le film,
+redessiné image par image avec le même dessin, agrandi sans lissage d'un facteur entier (environ 600 px de côté), à la vitesse de lecture
+choisie (délai d'au moins 2 centièmes de seconde : 50 ips est la limite des navigateurs), en boucle. Encodeur sans dépendance (`gif.js`) :
+palette globale sans perte (une trentaine de couleurs), et chaque image après la première n'enregistre que le rectangle qui a changé, ses
+pixels inchangés étant transparents (le fond étoilé ne bouge pas). Sur `1 -2 1 4 -3` en grain fin (241 images) : 600 × 600, 1,5 Mo, 1,6 s
+d'encodage en natif ; relu par PIL, identique au pixel près aux images du banc.
+Le même bouton exporte l'ASCII art (demande de l'utilisateur, même jour) : chaque image dessinée en caractères sur une toile hors écran de
+600 px de large (même grille que dans le banc), puis ramenée à une palette fixe de 89 couleurs (le fond et huit nuances de chaque couleur du
+style : le lissage du texte ne crée que ces nuances) ; même mot : 600 × 600, 241 images, 0,8 Mo. Les deux exports vérifiés dans Firefox
+(GIF relu par PIL : taille, nombre d'images, délai, boucle).

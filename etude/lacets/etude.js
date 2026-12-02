@@ -577,6 +577,27 @@ function brancheCommandes() {
   $('s-style').onchange = (e) => { etat.style = e.target.value; metsAJourOptions(); redessine(); };
   $('s-jeu').onchange = (e) => { etat.jeu = e.target.value; redessine(); };
   $('s-grain').onchange = (e) => { etat.grain = e.target.value; redessine(); };
+  $('b-gif').onclick = async () => {   // le film en GIF animé (ASCII art ou pixel art), une fois tout le film calculé
+    if (!etat.images.length || $('etat-calcul').querySelector('progress')) { $('note-style').textContent = 'attends la fin du calcul du film'; return; }
+    const raison = Styles.empechement(etat.style, etat.images[0], etat.mot);   // les mêmes limites que la fenêtre
+    if (raison) { $('note-style').textContent = raison + ' : pas de GIF'; return; }
+    const b = $('b-gif');
+    b.disabled = true;
+    try {
+      const fabrique = etat.style === 'ascii' ? Styles.gifAscii : Styles.gifPixels;
+      const blob = await fabrique(etat.images, etat.vue, { grain: etat.grain, jeu: etat.jeu }, etat.ips, (k, n) => {
+        $('note-style').textContent = `GIF : ${Math.round(100 * k / n)} %`;
+        return new Promise((r) => setTimeout(r, 0));
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (etat.style === 'ascii' ? 'ascii_' : 'pixel_') + (etat.mot.join('_') || 'vide') + '.gif';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      $('note-style').textContent = `GIF : ${etat.images.length} images, ${(blob.size / 1e6).toFixed(1)} Mo`;
+    } catch (e) { $('note-style').textContent = 'GIF : échec (' + e.message + ')'; }
+    b.disabled = false;
+  };
   $('b-copie-ascii').onclick = () => {
     const t = Styles.texte();
     if (navigator.clipboard && t) navigator.clipboard.writeText(t).then(() => { $('note-style').textContent = 'texte copié'; }, () => { $('note-style').textContent = 'copie refusée par le navigateur'; });
@@ -658,6 +679,7 @@ const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat
 function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
   $('s-grain').closest('label').hidden = !['ascii', 'pixels'].includes(etat.style);
+  $('b-gif').hidden = !['ascii', 'pixels'].includes(etat.style);
   $('reglages-retractation').hidden = etat.film !== 'retractation';
   CASES_OPTIONS.forEach((id) => {
     if (id === 'c-regions') return;
