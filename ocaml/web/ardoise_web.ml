@@ -177,6 +177,11 @@ let par_traversees = ref false
 (* Essai du banc (suffixe _adapte) : la tension à écart adapté ([Film.tend ~adapte]). *)
 let adapte = ref false
 
+(* La voie ferrée d'un méandre (jeton « voies », films de la triangulation) : chaque image porte aussi la ligne brisée des lacets et, pour
+   chaque point, l'arête du maillage qui le porte ; etude/lacets/voie_ferree.js en tire les faisceaux de brins parallèles (les branches de la
+   voie ferrée). Gardé pour une représentation mathématique à venir ; le banc ne s'en sert plus (2026-12-02). *)
+let voies = ref false
+
 (* Le mode sans ses options de dessin de la triangulation, et les options rangées dans [facteur_brins], [bissectrices], [par_traversees] et [adapte]. *)
 let lit_brins nom =
   let morceaux = String.split_on_char '_' nom in
@@ -184,7 +189,8 @@ let lit_brins nom =
   bissectrices := List.mem "bissect" morceaux;
   par_traversees := List.mem "traversees" morceaux;
   adapte := List.mem "adapte" morceaux;
-  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge" && m <> "bissect" && m <> "traversees" && m <> "adapte") morceaux)
+  voies := List.mem "voies" morceaux;
+  String.concat "_" (List.filter (fun m -> m <> "brinsserre" && m <> "brinslarge" && m <> "bissect" && m <> "traversees" && m <> "adapte" && m <> "voies") morceaux)
 
 (* Le trait suit l'écart entre brins : au plus 70 % de cet écart (brins serrés : trait plus fin), comme Dessin.cadre. La détente du banc garde
    entre brins 6 px, à l'échelle de [facteur_brins]. *)
@@ -195,7 +201,15 @@ let image_triangulation ?(bruts = false) (film : Film.t) ecart =
   let im = image ~brin ~ecart:(6. *. !facteur_brins) ~construction:(aretes_a_plat film.maillage) (Film.polylignes film) (Film.positions_des_trous film) pos.(film.clou) in
   (* [bruts] : la ligne brisée, sans croisement, d'où part la détente du banc (les coudes arrondis de deux brins voisins peuvent se chevaucher,
      et la détente nouait alors ces brins) ; avec les bissectrices, celle d'après les coupes : la détente profite de leur place *)
-  if bruts then Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false film))));
+  if bruts || !voies then Js.Unsafe.set im "lacets_bruts" (Js.array (Array.of_list (List.map plat (Film.polylignes ~lisse:false film))));
+  (* les voies ferrées : pour chaque point de chaque lacet, l'arête (u, v), u < v, codée u × 4096 + v, ou − (s + 1) pour un sommet s (le clou) *)
+  if !voies then begin
+    let code = function
+      | Triangulation.Sur_arete (a, _) -> let u, v = (a :> int * int) in float_of_int ((min u v * 4096) + max u v)
+      | Triangulation.Sommet s -> float_of_int (-(s + 1))
+    in
+    Js.Unsafe.set im "noeuds" (Js.array (Array.of_list (List.map (fun c -> Js.array (Array.of_list (List.map code c))) film.Film.courbes)))
+  end;
   im
 
 (* Joue le film en appelant [rendu film ecart numéro] à chaque image (le départ : numéro 0). *)

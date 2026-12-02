@@ -387,3 +387,42 @@ Le chemin tendu passe maintenant à deux écarts au moins des autres trous (au m
 `1 -2 1 -2 1 -2 3 -1 2` 11 / 14 → 22 / 27 ; `1 -2 1 -2` 24 / 34 → 58 / 70 ; `1 -2 1 4 5 4` 21 / 37 → 41 / 56 ; `2 3 1 4 3 2` 20 / 22 → 46 / 53 ;
 `4 3 -1 -1 2 -4 1` 16 / 14 → 25 / 29. Trois ou quatre écarts par défaut font pire par endroits (les chemins se rapprochent ailleurs).
 Enroulements inchangés, aucune anomalie. Reste sur la tresse lourde un passage à 12 px à la dernière lettre, d'une autre cause.
+
+## Les styles artistiques (2026-12-02)
+
+Demande de l'utilisateur : des essais « à vocation plus artistique que mathématique », où les chevauchements de brins comptent peu mais où
+un lacet ne passe jamais sur un trou ; des couleurs douces, sans couleurs primaires, sur un fond assorti. Deux sont gardés, l'ASCII art et le
+pixel art : groupe « Style » du banc (menu `style`, `?style=ascii|pixels`, `?jeu=traits`, `?grain=fin|gros`) ; tout le dessin est dans
+`styles.js`, qui part des images que le banc reçoit déjà, sans nouveau calcul. Tag `banc-artistique`.
+
+**Les voies ferrées : le dessin artistique écarté, le calcul gardé.** Troisième essai du même jour, écarté pour l'artistique (« ce sera sans
+doute une nouvelle représentation mathématique ») : les faisceaux de la triangulation dessinés en voies, avec ballast, traverses, rails et
+gares. Le calcul reste, pour plus tard : jeton `_voies` des films de la triangulation (triangulation, à l'envers, suffixes animés), qui ajoute
+à chaque image l'arête du maillage de chaque point (`noeuds`, `ardoise_web.ml`) et la ligne brisée (`lacets_bruts`) ; `voie_ferree.js`
+(non chargé par le banc, utilisable sous node) en tire la voie ferrée (*train track*) que porte le méandre. Deux points consécutifs d'un lacet
+sont dans un même triangle ; les morceaux qui relient les deux mêmes arêtes forment un faisceau de brins parallèles (des arcs normaux) : une
+branche. Sur une arête, les brins liés par un faisceau d'un côté ou de l'autre forment un groupe (union-find), resserré autour de son milieu
+(étendue 3,2 √k pour k brins) : là où un faisceau se partage d'un triangle à l'autre, les branches partent de l'intérieur de la voie, comme à
+un aiguillage (`faisceaux`). La médiane de chaque branche est un arc de Bézier aux tangentes des brins (Catmull–Rom), ou la corde droite s'il
+passe à moins de 4 px d'un trou (`voie`) ; sa demi-largeur ne dépasse jamais 0,45 fois la distance au trou le plus proche (`cotesVoie`) : sur
+six mots (dont la tresse lourde), en triangulation et en suffixes animés (17 000 images environ), aucun trou sous une voie. Impasses du même
+jour : chaque faisceau aussi large que ses brins sur l'arête (des éventails, pas des voies) ; les branches centrées chacune sur leurs brins
+sans resserrement (les aiguillages se décrochaient) ; les brins extrêmes cherchés à chaque bout (ils pouvaient s'échanger : voie tordue en
+nœud papillon).
+
+**L'ASCII art** (tous les films à lacets ; au plus 4 brins et 6 lettres). Les lacets dessinés sont posés sur une grille de caractères (84
+colonnes, 110 en fin, 60 en gros ; police à chasse fixe, case 1,17 fois plus haute que large), après un *écarteur* : autour de chaque trou,
+l'application radiale d ↦ R + d (D − R) / D jusqu'à D = 2 R (l'identité au-delà), croissante, égale à R au trou : un homéomorphisme du plan
+privé du trou, qui garde l'ordre des brins et ne fait passer aucun brin de l'autre côté ; disques d'influence disjoints (D au plus 0,45 fois
+la distance au trou le plus proche). Avec R = 1,5 case (plus que la diagonale √2 d'une case), aucun lacet ne partage la case d'un trou ; pour
+que R garde cette valeur même quand deux trous se croisent, la grille est affinée pour tout le film quand il le faut (deux trous toujours à
+plus de 3,7 cases ; une remarque le dit). Deux jeux : ASCII strict (`- | / \` selon la direction, `.` et `'` aux tournants, `+` quand deux
+lacets se partagent une case ; coins en L retirés, les marches deviennent des diagonales) et traits Unicode (chemins par les côtés des cases,
+`─ │ ╭ ╮ ╰ ╯`, croisements `┼ ├ …`, trous en disques). Fond anthracite, grain discret, lacets pêche, menthe, lavande, beurre, rose, ciel,
+sauge, ambre. Bouton « copier le texte » : l'image en cours dans le presse-papiers.
+
+**Le pixel art** (tous les films à lacets ; au plus 5 brins et 10 lettres). Même écarteur (R = 3,8 cases) sur une grille de gros pixels
+(6 px, 4 en fin, 9 en gros), traits d'un pixel « parfaits » (sans coins en L), ombre d'un pixel en bas à droite dans un ton foncé de la
+couleur du lacet ; fond nuit tramé (Bayer 4 × 4) avec des étoiles fixes ; trous en fosse sombre au bord crème (rapetissés quand l'écarteur a
+moins de place : leur bord reste à plus de √2 case de tout lacet) ; clou en losange doré. Vérifié sur les mêmes films, grains fin, moyen et
+gros : aucun pixel de lacet sous un trou.

@@ -83,6 +83,7 @@ function lisMot(texte) {
 const etat = {
   mot: [], images: [], total: 0, k: 0, lecture: false, derniere: 0, reste: 0, travailleur: null,
   construction: true, tangentes: true, points: true, fantomes: true, libre: false, etude: true, sansMaillage: false, satellites: false, pur: false, plein: true, pointille: true, marqueurs: true, morph: true, maillage: false, precalcule: null, detendu: true, film: 'conforme', reprise: null, ips: 25, vue: null,
+  style: 'classique', jeu: 'ascii', grain: 'moyen',   // les essais artistiques (styles.js)
 };
 const toile = $('toile');
 etat.graine = 1; etat.ordre = 'naturel';   // la rétractation : l'ordre des lacets (naturel, entiers, morceaux) et la graine du tirage
@@ -366,6 +367,11 @@ function dessine(k) {
   ctx.fillRect(0, 0, toile.width, toile.height);
   const v = etat.vue || { s: 1, tx: 0, ty: 0 };
   ctx.setTransform(ECHELLE * v.s, 0, 0, ECHELLE * v.s, ECHELLE * v.tx, ECHELLE * v.ty);
+  if (etat.style !== 'classique') {   // les essais artistiques (styles.js) : ASCII art, pixel art
+    const raison = Styles.empechement(etat.style, image, etat.mot);
+    $('note-style').textContent = raison ? raison + ' (dessin classique)' : '';
+    if (!raison) { $('note-style').textContent = Styles.dessine(ctx, image, etat.style, v, { jeu: etat.jeu, grain: etat.grain, images: etat.images }); $('compte-tangentes').textContent = ''; return; }
+  } else $('note-style').textContent = '';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   if (etat.maillage && image.maillage && image.maillage.length) {   // les arêtes de la triangulation du raccord (seulement pendant le raccord), sous tout le reste
@@ -567,6 +573,14 @@ function brancheCommandes() {
   $('c-adapte').onchange = (e) => { etat.adapte = e.target.checked; etat.reprise = etat.k; lance(etat.mot); };   // essai : la tension à écart adapté
   $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
+  // les essais artistiques : un autre dessin des mêmes images, sans nouveau calcul
+  $('s-style').onchange = (e) => { etat.style = e.target.value; metsAJourOptions(); redessine(); };
+  $('s-jeu').onchange = (e) => { etat.jeu = e.target.value; redessine(); };
+  $('s-grain').onchange = (e) => { etat.grain = e.target.value; redessine(); };
+  $('b-copie-ascii').onclick = () => {
+    const t = Styles.texte();
+    if (navigator.clipboard && t) navigator.clipboard.writeText(t).then(() => { $('note-style').textContent = 'texte copié'; }, () => { $('note-style').textContent = 'copie refusée par le navigateur'; });
+  };
   // l'algorithme du raccord des lacets conformes : un seul à la fois (boutons radio)
   document.querySelectorAll('input[name=raccord]').forEach((r) => { r.onchange = () => { if (r.checked) choisitRaccord(r.value); }; });
   $('vitesse').onchange = (e) => { etat.ips = Number(e.target.value); };
@@ -642,6 +656,8 @@ function indisponible(id) {
 const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat.brins : '') + (etat.bissect ? '_bissect' : '') + (etat.traversees ? '_traversees' : '') + (etat.adapte ? '_adapte' : '');
 
 function metsAJourOptions() {
+  $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
+  $('s-grain').closest('label').hidden = !['ascii', 'pixels'].includes(etat.style);
   $('reglages-retractation').hidden = etat.film !== 'retractation';
   CASES_OPTIONS.forEach((id) => {
     if (id === 'c-regions') return;
@@ -1270,6 +1286,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (new URLSearchParams(location.search).has('libre')) { etat.libre = true; $('c-libre').checked = true; }   // ?libre : les arcs libres au départ (captures)
   PRECALCULES.forEach((sorte) => { if (new URLSearchParams(location.search).has(sorte)) { etat.precalcule = sorte; $('c-' + sorte).checked = true; } });   // ?regions : un film précalculé au départ (captures)
   ['triangulation', 'diagramme'].forEach((f) => { if (new URLSearchParams(location.search).has(f)) { etat.film = f; $('film').value = f; } });   // ?triangulation, ?diagramme (captures)
+  if (new URLSearchParams(location.search).has('triangulation')) { etat.film = 'triangulation'; $('film').value = 'triangulation'; }   // ?triangulation : le film de la triangulation
   if (new URLSearchParams(location.search).has('envers')) { etat.film = 'triangulation_envers'; $('film').value = 'triangulation_envers'; }   // ?envers : le film de la triangulation à l'envers
   if (new URLSearchParams(location.search).has('cordes')) { etat.film = 'triangulation_cordes'; $('film').value = 'triangulation_cordes'; }   // ?cordes : le film des cordes sur chevilles
   if (new URLSearchParams(location.search).has('cordeslocales')) { etat.film = 'triangulation_cordes_locale'; $('film').value = 'triangulation_cordes_locale'; }   // ?cordeslocales : tension locale
@@ -1288,7 +1305,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (['serre', 'large'].includes(q.get('brins'))) { etat.brins = q.get('brins'); $('s-brins').value = etat.brins; }
     if (q.has('bissect')) { etat.bissect = true; $('c-bissect').checked = true; }
     if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; }
-    if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; } }
+    if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; }
+    if (['ascii', 'pixels'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=ascii|pixels
+    if (q.get('jeu') === 'traits') { etat.jeu = 'traits'; $('s-jeu').value = 'traits'; }
+    if (['fin', 'gros'].includes(q.get('grain'))) { etat.grain = q.get('grain'); $('s-grain').value = etat.grain; } }
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous
   if (new URLSearchParams(location.search).has('curseurs')) { etat.film = 'curseurs'; $('film').value = 'curseurs'; }   // ?curseurs : on fait coulisser les trous soi-même
   if (new URLSearchParams(location.search).has('locale')) { etat.locale = true; $('c-locale').checked = true; }   // ?locale : la détente locale

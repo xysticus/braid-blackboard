@@ -70,6 +70,17 @@
         <label><input type="checkbox" id="c-fantomes" checked> fantômes</label>
         <label><input type="checkbox" id="c-tangentes" checked> tangentes</label>
       </fieldset>
+      <fieldset class="groupe" id="groupe-style">
+        <legend>Style (essais artistiques)</legend>
+        <label title="essais à vocation artistique (2026-12-02) : ASCII art (au plus 4 brins et 6 lettres) et pixel art (au plus 5 brins et 10 lettres) ; les lacets ne passent jamais sur un trou">style
+          <select id="s-style"><option value="classique" selected>classique</option><option value="ascii">ASCII art</option><option value="pixels">pixel art</option></select></label>
+        <label title="ASCII art : les caractères - | / \ . ' + seulement, ou les traits Unicode aux coins arrondis">caractères
+          <select id="s-jeu"><option value="ascii" selected>ASCII</option><option value="traits">traits Unicode</option></select></label>
+        <label title="ASCII art et pixel art : la taille des caractères ou des pixels">grain
+          <select id="s-grain"><option value="fin">fin</option><option value="moyen" selected>moyen</option><option value="gros">gros</option></select></label>
+        <button type="button" id="b-copie-ascii" title="copie l'image en cours, en texte, dans le presse-papiers">copier le texte</button>
+        <span id="note-style" class="aide"></span>
+      </fieldset>
       <fieldset class="groupe" id="groupe-detente">
         <legend>Détente</legend>
         <label title="la détente (flot de courbure contraint, module OCaml Detente). Lacets conformes : pendant le raccord, le film de la page publique (décoché : le film à maillage seul). Triangulation et diagramme : sur toutes les images, avec l'écart des brins du film (recalcule le film)"><input type="checkbox" id="c-detendu" checked> détendu</label>
@@ -157,6 +168,7 @@
      <code>python3 -m http.server</code>, puis <code>/etude/lacets/</code>.</p>
 </footer>
 
+<script>document.write('<script src="styles.js?v=' + window.versionBanc + '"><\/script>');</script>
 <script>document.write('<script src="etude.js?v=' + window.versionBanc + '"><\/script>');</script>
 </body>
 </html>

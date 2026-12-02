@@ -128,7 +128,7 @@ const obstacles = (im) => Array.from(im.trous).concat(Array.from(im.fixes || [])
 // L'image fixe d'un mode (l'image d'arrivée) ; pour les films détendus sur toutes leurs images, l'image fixe l'est aussi.
 function imageFixe(mode, mot) {
   if (mode === 'triangulation_envers') mode = 'triangulation';   // l'image fixe du film à l'envers est le méandre complet, non détendu
-  const detendu = /^(triangulation|diagramme)(_brins(serre|large)|_bissect|_traversees|_adapte)*_detendu$/.test(mode);
+  const detendu = /^(triangulation|diagramme)(_brins(serre|large)|_bissect|_traversees|_adapte|_voies)*_detendu$/.test(mode);
   const fixe = self.ardoise.statique(detendu ? mode.replace('_detendu', '') : mode, mot);
   if (!fixe.erreur && detendu) {
     const fd = self.ardoise.detend(fixe.lacets, obstacles(fixe), fixe.clou, 1, fixe.ecart || 0);
@@ -624,7 +624,7 @@ onmessage = (e) => {
   }
   const { mode, mot } = d;
   if (/^conforme(_detendu|_detendu_local|_souple)?(\+etude)?$/.test(mode) && typeof Worker !== 'undefined') { filmReparti(mode, mot); return; }
-  if (/^triangulation_envers(_brins(serre|large)|_bissect|_traversees|_adapte)*$/.test(mode)) { filmEnvers(mot, mode.slice('triangulation_envers'.length)); return; }
+  if (/^triangulation_envers(_brins(serre|large)|_bissect|_traversees|_adapte|_voies)*$/.test(mode)) { filmEnvers(mot, mode.slice('triangulation_envers'.length)); return; }
   if (mode === 'retractation') { filmRetraction(mot, d.graine, d.ordre); return; }
   if (mode === 'suffixes') { filmSuffixes(mot); return; }
   // banc d'essai : les suffixes animés détendus, chaque image détendue à part (comme la triangulation détendue d'avant la v1.8)
@@ -638,7 +638,7 @@ onmessage = (e) => {
   if (mode === 'triangulation_cordes') { filmCordes(mot); return; }
   if (mode === 'triangulation_cordes_locale') { filmCordes(mot, 100); return; }
   if (mode === 'conforme_pur_detendu' && typeof Worker !== 'undefined') { filmPurDetenduParImages(mot); return; }
-  if (/^(triangulation|diagramme)(_brins(serre|large)|_bissect|_traversees|_adapte)*_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
+  if (/^(triangulation|diagramme)(_brins(serre|large)|_bissect|_traversees|_adapte|_voies)*_detendu$/.test(mode) && typeof Worker !== 'undefined') { filmDetenduParImages(mode.replace('_detendu', ''), mot); return; }
   const fixe = self.ardoise.statique(mode, mot);
   if (fixe.erreur) { postMessage({ type: 'fini', message: fixe.erreur, erreur: true }); return; }
   const image = enFloat32(fixe);
