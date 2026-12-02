@@ -437,3 +437,32 @@ Le même bouton exporte l'ASCII art (demande de l'utilisateur, même jour) : cha
 600 px de large (même grille que dans le banc), puis ramenée à une palette fixe de 89 couleurs (le fond et huit nuances de chaque couleur du
 style : le lissage du texte ne crée que ces nuances) ; même mot : 600 × 600, 241 images, 0,8 Mo. Les deux exports vérifiés dans Firefox
 (GIF relu par PIL : taille, nombre d'images, délai, boucle).
+
+**La mosaïque romaine** (2026-12-02, demande de l'utilisateur : « la version mosaïque romaine de Pompéi », fond en mosaïque beige neutre,
+artisanal, petits carreaux texturés ; `?style=mosaique`, au plus 5 brins et 10 lettres). Chaque lacet est une rangée de tesselles posées
+le long du trait, une par tesselle de longueur (opus vermiculatum), bordée de part et d'autre d'une rangée de tesselles du fond qui suit son
+contour (l'andamento) ; le fond est une grille de tesselles beiges (opus tessellatum), coupées net au bord de ce contour par une bande de
+mortier. Tout est un peu irrégulier, de façon stable d'une image à l'autre (position, angle, taille, coins, sept nuances de chaque teinte) ;
+joints de mortier gris-beige, liserés clair et sombre en biseau sur les bords de chaque tesselle, grain de pierre (bruit doux à deux
+échelles, en lumière douce) sur le tout. Palette pompéienne de terres : rouge pompéien, ocre jaune, bleu ardoise, vert olive, pourpre, terre
+de Sienne, noir, ocre rouge ; trous en rosaces sombres (un cœur et sept pétales), clou en losange de terre cuite à cœur d'ocre. Grain : 7 px
+par tesselle (5 en fin, 10 en gros) ; le fond et le grain sont dessinés une fois par taille. Environ 45 ms par image dans Firefox. Même
+écarteur que le pixel art (R = 2,2 tesselles) : la rosace (rayon R − 0,75) ne touche jamais une tesselle de lacet (demi-diagonale au plus
+0,72) ; les tesselles rapetissent pour tout le film si deux trous passent à moins de 2,9 tesselles l'un de l'autre (une remarque le dit).
+Vérifié par le calcul sur cinq mots, trois films et deux grains : aucun contact.
+
+**Les styles en vidéo MP4** (2026-12-02, demande de l'utilisateur : l'export « comme avec les lacets normaux »). Bouton « ⤓ MP4 » du groupe
+« Style » (ASCII art, pixel art, mosaïque) : comme l'export de la page publique, AV1 encodé dans le navigateur par WebCodecs et emballé par
+`web/mp4.js` (que le banc charge désormais), 1000 × 1000, à la vitesse de lecture, 0,5 s sur la première image et 1,5 s sur la dernière
+(images répétées), une image clé toutes les 50, le mot en commentaire. La mosaïque, trop riche en couleurs pour un GIF, n'a que celui-là.
+Sur `1 -2 1 4 -3` en mosaïque : 290 images, 11,6 s, 7,1 Mo (vérifié dans Firefox, relu par ffprobe et ffmpeg).
+
+**Le pointillisme** (2026-12-02, idée de l'utilisateur : « la version pointilliste façon Seurat » ; `?style=pointillisme`, au plus 5 brins et
+10 lettres, export MP4). Rien que des touches rondes (des disques à bord adouci, préparés une fois par couleur et par taille). Chaque lacet est
+une bande de touches le long du trait (deux touches tous les 0,6 unité, unité 2 px), mêlant sa couleur (55 %), une teinte plus claire, une
+couleur voisine et quelques touches de la complémentaire (10 %) : le mélange optique de la division des tons. Fond clair, plus bleu et
+lavande en haut (un ciel), plus vert et jaune en bas (une herbe), et la bordure peinte en touches que Seurat mettait à ses toiles (fond peint
+une fois par taille). Trous en cœurs d'outremer sombre entourés d'un halo clair (l'irradiation que Seurat peignait autour des ombres), clou
+en groupe de touches orangées. Même écarteur que les autres styles (R = 7,5 unités) : les touches d'un lacet restent hors du cœur d'un trou ;
+tout rapetisse pour le film entier si deux trous passent à moins de 22 px. Vérifié par le calcul sur quatre mots et trois films : aucun
+contact. Environ 26 ms par image dans Firefox ; sur `1 -2 1 4 -3`, MP4 de 290 images, 11,6 s, 7,8 Mo.

@@ -1,8 +1,10 @@
 'use strict';
-// Deux styles artistiques du banc d'essai (2026-12-02, demande de l'utilisateur : des essais « à vocation plus artistique que
+// Les styles artistiques du banc d'essai (2026-12-02, demande de l'utilisateur : des essais « à vocation plus artistique que
 // mathématique ») :
 // - l'ASCII art : les lacets posés sur une grille de caractères (ASCII strict, ou traits Unicode aux coins arrondis) ;
-// - le pixel art : les lacets en gros pixels, avec leur ombre.
+// - le pixel art : les lacets en gros pixels, avec leur ombre ;
+// - la mosaïque romaine, à la manière de Pompéi : des tesselles le long des lacets, sur un fond de tesselles beiges ;
+// - le pointillisme, à la manière de Seurat : des touches de couleurs juxtaposées.
 // Les chevauchements sont permis ; une seule règle : un lacet ne passe jamais sur un trou.
 // (Un troisième essai, les voies ferrées dessinées avec ballast, traverses et gares, a été écarté le jour même ; le calcul des voies, gardé
 // pour une représentation mathématique à venir, est dans voie_ferree.js.)
@@ -10,7 +12,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -49,7 +51,8 @@ const Styles = (() => {
   // Les cases parcourues par un lacet : ses points passés dans la grille, écartés des trous, et assez serrés (au plus 0,4 case entre deux,
   // en coupant les segments en deux autant qu'il le faut : l'écarteur étire beaucoup près des trous). Rend des chemins de cases voisines
   // (voisines par un côté ou un coin), coupés là où le lacet sort de la grille.
-  function chemins(p, versGrille, ecarte, cols, lignes) {
+  // Les points d'un lacet passés dans la grille et écartés des trous, au plus 0,4 case l'un de l'autre.
+  function points(p, versGrille, ecarte) {
     const image = (x, y) => { const g = versGrille(x, y); return ecarte(g[0], g[1]); };
     const pts = [];
     const coupe = (x0, y0, a, x1, y1, b, prof) => {
@@ -58,7 +61,7 @@ const Styles = (() => {
       coupe(x0, y0, a, xm, ym, m, prof + 1);
       coupe(xm, ym, m, x1, y1, b, prof + 1);
     };
-    if (p.length < 2) return [];
+    if (p.length < 2) return pts;
     let a = image(p[0], p[1]);
     pts.push(a);
     for (let j = 2; j + 1 < p.length; j += 2) {
@@ -66,6 +69,11 @@ const Styles = (() => {
       coupe(p[j - 2], p[j - 1], a, p[j], p[j + 1], b, 0);
       a = b;
     }
+    return pts;
+  }
+
+  function chemins(p, versGrille, ecarte, cols, lignes) {
+    const pts = points(p, versGrille, ecarte);
     const r = [];
     let courant = [];
     for (const q of pts) {
@@ -310,6 +318,274 @@ const Styles = (() => {
     ctx.imageSmoothingEnabled = true;
   }
 
+  // ------------------------------------------------------------ la mosaïque romaine
+
+  // À la manière des mosaïques de Pompéi : chaque lacet est une rangée de tesselles posées le long du trait (opus vermiculatum), bordée de
+  // part et d'autre d'une rangée de tesselles du fond qui suit son contour (l'andamento) ; le fond est une grille de tesselles beiges
+  // (opus tessellatum), coupées net au bord de ce contour. Tout est un peu irrégulier (position, angle, taille, coins, teinte : c'est fait
+  // main), les joints de mortier se voient, chaque tesselle a un léger biseau, et un grain de pierre couvre le tout. Les trous sont des
+  // rosaces sombres, le clou un losange de terre cuite. Même écarteur que le pixel art : le centre d'une tesselle de lacet reste à plus de
+  // R cases du trou, la tesselle à plus de R − 0,75, et la rosace ne dépasse pas ce rayon (plus petite quand deux trous se croisent de près).
+  const MOSAIQUE = {
+    mortier: '#ab9f88', fonds: ['#d9cbab', '#d3c4a2', '#ddd0b2', '#cfbf9c', '#d6c8a6', '#e0d4b8', '#cdbd98', '#d8c7a0'],
+    lacets: ['#9c3d2c', '#c08a35', '#44606f', '#5f6f3b', '#7c4b62', '#8c5a3e', '#2f2b27', '#b56d3e'],
+    rosace: '#2b2420', petales: '#3d332c', clou: '#a9452f', coeurClou: '#d2a24c',
+  };
+  const TESSELLES = { fin: 5, moyen: 7, gros: 10 };
+  const RAYON_MOSAIQUE = 2.2;
+
+  // un nombre pseudo-aléatoire stable dans [0, 1) pour deux entiers (les irrégularités ne changent pas d'une image à l'autre)
+  const alea = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296; };
+  // quelques nuances d'une couleur (± 9 % de luminosité), pour que deux tesselles voisines ne soient jamais tout à fait pareilles
+  const nuancesDe = new Map();
+  const nuances = (c) => {
+    if (!nuancesDe.has(c)) {
+      const v = hexa(c);
+      nuancesDe.set(c, [-0.09, -0.05, -0.02, 0, 0.02, 0.05, 0.08].map((t) => '#' + v.map((x) => Math.round(t < 0 ? x * (1 + t) : x + (255 - x) * t).toString(16).padStart(2, '0')).join('')));
+    }
+    return nuancesDe.get(c);
+  };
+
+  // une tesselle : un carré de côté [cote] (en cases), tourné de [ang], aux coins un peu irréguliers, et son biseau (le coin haut gauche plus
+  // clair, le bas droit plus sombre)
+  function tesselle(ctx, x, y, ang, cote, couleur, g1, g2) {
+    const c = Math.cos(ang), s = Math.sin(ang), h = cote / 2;
+    const coins = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([u, v], i) => {
+      const j = (alea(g1 * 7 + i, g2) - 0.5) * 0.12;
+      return [x + (u + j) * c - (v - j) * s, y + (u + j) * s + (v - j) * c];
+    });
+    ctx.fillStyle = couleur;
+    ctx.beginPath(); ctx.moveTo(coins[0][0], coins[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(coins[i][0], coins[i][1]); ctx.closePath(); ctx.fill();
+    // le biseau : deux liserés le long des bords (pas deux moitiés : la tesselle aurait l'air d'une pyramide)
+    const m = [(coins[0][0] + coins[2][0]) / 2, (coins[0][1] + coins[2][1]) / 2];
+    const dedans = (q) => [q[0] + (m[0] - q[0]) * 0.28, q[1] + (m[1] - q[1]) * 0.28];
+    const i0 = dedans(coins[0]), i1 = dedans(coins[1]), i2 = dedans(coins[2]), i3 = dedans(coins[3]);
+    ctx.fillStyle = 'rgba(255, 250, 235, 0.16)';
+    ctx.beginPath(); ctx.moveTo(coins[3][0], coins[3][1]); ctx.lineTo(coins[0][0], coins[0][1]); ctx.lineTo(coins[1][0], coins[1][1]);
+    ctx.lineTo(i1[0], i1[1]); ctx.lineTo(i0[0], i0[1]); ctx.lineTo(i3[0], i3[1]); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(40, 25, 10, 0.16)';
+    ctx.beginPath(); ctx.moveTo(coins[1][0], coins[1][1]); ctx.lineTo(coins[2][0], coins[2][1]); ctx.lineTo(coins[3][0], coins[3][1]);
+    ctx.lineTo(i3[0], i3[1]); ctx.lineTo(i2[0], i2[1]); ctx.lineTo(i1[0], i1[1]); ctx.closePath(); ctx.fill();
+  }
+
+  // Le fond (mortier et grille de tesselles beiges) et le grain de pierre, dessinés une fois pour une taille de toile et un grain donnés.
+  let fondMosaique = { cle: '', fond: null, grain: null };
+  function fondsMosaique(cols, lignes, echelle) {
+    const cle = cols + 'x' + lignes + '@' + echelle;
+    if (fondMosaique.cle === cle) return fondMosaique;
+    const L = Math.ceil(cols * echelle), H = Math.ceil(lignes * echelle);
+    const fond = document.createElement('canvas'); fond.width = L; fond.height = H;
+    const f = fond.getContext('2d');
+    f.setTransform(echelle, 0, 0, echelle, 0, 0);
+    f.fillStyle = MOSAIQUE.mortier; f.fillRect(0, 0, cols, lignes);
+    for (let j = 0; j < lignes; j++) for (let i = 0; i < cols; i++) {
+      const dx = (alea(i, j) - 0.5) * 0.14, dy = (alea(j + 917, i) - 0.5) * 0.14, ang = (alea(i + 31, j + 77) - 0.5) * 0.14;
+      const teinte = MOSAIQUE.fonds[Math.floor(alea(i * 3 + 1, j * 5 + 2) * MOSAIQUE.fonds.length)];
+      tesselle(f, i + 0.5 + dx, j + 0.5 + dy, ang, 0.84 + (alea(i, j + 4242) - 0.5) * 0.08, nuances(teinte)[Math.floor(alea(j, i + 99) * 7)], i, j);
+    }
+    // le grain de pierre : un bruit doux (taches de deux tailles), posé en lumière douce sur toute l'image à chaque dessin
+    const grain = document.createElement('canvas'); grain.width = L; grain.height = H;
+    const g = grain.getContext('2d'), im = g.createImageData(L, H), d = im.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) {
+      const v = 128 + (alea(x, y) - 0.5) * 70 + (alea(x >> 2, (y >> 2) + 5000) - 0.5) * 40;
+      const k = 4 * (y * L + x); d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    fondMosaique = { cle, fond, grain };
+    return fondMosaique;
+  }
+
+  // Rend vrai si les tesselles ont dû rapetisser pour ce film (deux trous qui se croisent de près).
+  function mosaique(ctx, image, rect, opts) {
+    // des tesselles assez petites pour que deux trous soient toujours à plus de 2,9 tesselles l'un de l'autre, sur tout le film : l'écarteur
+    // garde alors un rayon d'au moins 1,13 tesselle, et la rosace (rayon − 0,75) ne touche jamais une tesselle de lacet
+    let u = TESSELLES[opts.grain] || TESSELLES.moyen;
+    const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity;
+    const reduit = q / 2.9 < u;
+    if (reduit) u = Math.max(2, q / 2.9);
+    const cols = Math.ceil(rect.l / u), lignes = Math.ceil(rect.h / u);
+    const echelle = Math.max(1, ctx.getTransform().a * u);   // pixels de la toile par case
+    const { fond, grain } = fondsMosaique(cols, lignes, echelle);
+    ctx.save();
+    ctx.translate(rect.x0, rect.y0); ctx.scale(u, u);   // on dessine en cases
+    ctx.drawImage(fond, 0, 0, fond.width / echelle, fond.height / echelle);
+    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    const trous = paires(image.trous).map(([x, y]) => versGrille(x, y));
+    const ecarte = ecarteur(trous, RAYON_MOSAIQUE);
+    const traits = image.lacets.map((p, i) => ({ i: image.indices ? image.indices[i] : i, pts: points(Array.from(p), versGrille, ecarte) }));
+    // les tesselles le long d'un trait, tous les [pas] (abscisse curviligne), décalées de [decal] perpendiculairement
+    const pose = (pts, pas, decal) => {
+      const r = [];
+      let reste = pas / 2;
+      for (let q = 1; q < pts.length; q++) {
+        const a = pts[q - 1], b = pts[q], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 1e-9) continue;
+        const tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l;
+        let s = reste;
+        while (s <= l) { r.push([a[0] + s * tx - decal * ty, a[1] + s * ty + decal * tx, Math.atan2(ty, tx)]); s += pas; }
+        reste = s - l;
+      }
+      return r;
+    };
+    // 1. le mortier sous les traits et leur contour (les tesselles du fond y sont comme taillées au bord)
+    ctx.strokeStyle = MOSAIQUE.mortier; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const t of traits) { if (t.pts.length < 2) continue; ctx.beginPath(); ctx.moveTo(t.pts[0][0], t.pts[0][1]); for (const q of t.pts) ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+    // 2. l'andamento : une rangée de tesselles du fond de part et d'autre de chaque trait
+    traits.forEach((t, n) => {
+      for (const sg of [-1, 1]) pose(t.pts, 1, sg).forEach(([x, y, a], k) => {
+        const teinte = MOSAIQUE.fonds[Math.floor(alea(k * 13 + n, sg + 3) * MOSAIQUE.fonds.length)];
+        tesselle(ctx, x, y, a + (alea(k, n * 2 + sg) - 0.5) * 0.12, 0.82, nuances(teinte)[Math.floor(alea(n, k * 7 + sg) * 7)], k + 5000 * n, sg);
+      });
+    });
+    // 3. les lacets
+    for (const t of traits) {
+      const ns = nuances(MOSAIQUE.lacets[t.i % MOSAIQUE.lacets.length]);
+      pose(t.pts, 1, 0).forEach(([x, y, a], k) => tesselle(ctx, x, y, a + (alea(k, t.i + 100) - 0.5) * 0.14, 0.84 + (alea(t.i + 7, k) - 0.5) * 0.1, ns[Math.floor(alea(k, t.i) * 7)], k, t.i + 200));
+    }
+    // 4. les rosaces (les trous) et le clou
+    trous.forEach(([x, y], i) => {
+      const r = Math.max(0.2, Math.min(1.25, ecarte.rayons[i] - 0.75));
+      ctx.fillStyle = MOSAIQUE.mortier; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+      if (r > 0.8) for (let k = 0; k < 7; k++) {
+        const a = k * 2 * Math.PI / 7 + i;
+        tesselle(ctx, x + 0.68 * r * Math.cos(a), y + 0.68 * r * Math.sin(a), a, 0.36 * r, MOSAIQUE.petales, k, i + 300);
+      }
+      ctx.fillStyle = MOSAIQUE.rosace; ctx.beginPath(); ctx.arc(x, y, (r > 0.8 ? 0.4 : 0.85) * r, 0, 2 * Math.PI); ctx.fill();
+    });
+    for (const [x, y] of paires(image.clou).map(([x, y]) => versGrille(x, y))) {
+      tesselle(ctx, x, y, Math.PI / 4, 1.3, MOSAIQUE.clou, 1, 400);
+      tesselle(ctx, x, y, Math.PI / 4, 0.5, MOSAIQUE.coeurClou, 2, 401);
+    }
+    // 5. le grain de pierre sur le tout
+    ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 0.55;
+    ctx.drawImage(grain, 0, 0, grain.width / echelle, grain.height / echelle);
+    ctx.restore();
+    return reduit;
+  }
+
+  // ------------------------------------------------------------ le pointillisme
+
+  // À la manière de Seurat : rien que des touches rondes. Chaque lacet est une bande de touches le long du trait, mêlant sa couleur, une teinte
+  // plus claire, une couleur voisine et quelques touches de la complémentaire (le mélange se fait dans l'œil) ; le fond est clair, plus bleu
+  // et lavande en haut (un ciel), plus vert et jaune en bas (une herbe), avec la bordure peinte en touches que Seurat mettait à ses toiles.
+  // Les trous sont des cœurs sombres d'outremer entourés d'un halo clair (l'irradiation que Seurat peignait autour des ombres), le clou un
+  // groupe de touches orangées. Unité de dessin : 2 px (× l'échelle du film). Même écarteur que les autres styles (R = 7,5 unités) : les
+  // touches d'un lacet restent à au moins une unité du cœur d'un trou (rayon R − bande − touche − 1) ; tout rapetisse pour le film entier si
+  // deux trous passent à moins de 22 px l'un de l'autre (l'écarteur garde alors au moins 4,3 unités : touches à au moins une unité du cœur).
+  const SEURAT = {
+    fond: '#efe6cf',
+    ciel: ['#a9c3d8', '#c4b3d6', '#f3ead0', '#dfe6e8', '#b7c9e6', '#f1d98a'],
+    herbe: ['#b9cf9a', '#f1d98a', '#eebf8a', '#9fbf85', '#f3ead0', '#c4b3d6'],
+    bordure: ['#2f4f8f', '#d9733a', '#3d3a7a', '#e0a24a'],
+    coeur: ['#26285a', '#3a2c55', '#1f3b44', '#2d3f7a'], halo: ['#f6e7b0', '#f3d58e', '#fbf3dc'],
+    clou: ['#d9572b', '#e8913a', '#c8452e', '#3b5fa8'],
+    // [couleur, claire, voisine, complémentaire]
+    lacets: [['#d9572b', '#ef9a72', '#e0a830', '#3f6fb0'], ['#3b5fa8', '#86a6d9', '#5a4fa0', '#e8913a'], ['#2f8f6a', '#7cc3a0', '#5a9a3a', '#d65f6e'],
+             ['#7a4fa0', '#b496d2', '#c8456e', '#e6c34a'], ['#e0a830', '#f2d27a', '#d9732b', '#5a4fa0'], ['#c8456e', '#e996b0', '#7a4fa0', '#4f9a6a'],
+             ['#2f7f9f', '#86c0d6', '#2f8f6a', '#e07a3a'], ['#9a5a2a', '#d09a6a', '#d9572b', '#3f6fb0']],
+  };
+
+  // les touches toutes faites (un disque à bord à peine adouci), une par couleur et par taille à l'échelle de la toile
+  const touches = new Map();
+  function touche(couleur, rayonPx) {
+    const r = Math.max(1, Math.round(rayonPx * 2) / 2), cle = couleur + '@' + r;
+    if (!touches.has(cle)) {
+      const t = document.createElement('canvas'), d = Math.ceil(2 * r) + 2;
+      t.width = t.height = d;
+      const c = t.getContext('2d'), g = c.createRadialGradient(d / 2, d / 2, 0, d / 2, d / 2, r);
+      const v = hexa(couleur);
+      g.addColorStop(0, `rgba(${v[0]}, ${v[1]}, ${v[2]}, 0.95)`); g.addColorStop(0.75, `rgba(${v[0]}, ${v[1]}, ${v[2]}, 0.9)`); g.addColorStop(1, `rgba(${v[0]}, ${v[1]}, ${v[2]}, 0)`);
+      c.fillStyle = g; c.beginPath(); c.arc(d / 2, d / 2, r, 0, 2 * Math.PI); c.fill();
+      touches.set(cle, t);
+    }
+    return touches.get(cle);
+  }
+
+  let fondSeurat = { cle: '', toile: null };
+  function fondPointilliste(cols, lignes, echelle) {
+    const cle = cols + 'x' + lignes + '@' + echelle;
+    if (fondSeurat.cle === cle) return fondSeurat.toile;
+    const L = Math.ceil(cols * echelle), H = Math.ceil(lignes * echelle);
+    const toile = document.createElement('canvas'); toile.width = L; toile.height = H;
+    const c = toile.getContext('2d');
+    c.fillStyle = SEURAT.fond; c.fillRect(0, 0, L, H);
+    const pas = 1.75, rayon = 0.95;   // en unités
+    for (let j = 0; j * pas < lignes; j++) for (let i = 0; i * pas < cols; i++) {
+      const x = (i + 0.5 + (alea(i, j) - 0.5) * 0.8) * pas, y = (j + 0.5 + (alea(j + 333, i) - 0.5) * 0.8) * pas;
+      const h = y / lignes;   // 0 en haut (le ciel), 1 en bas (l'herbe)
+      const bord = Math.min(x, y, cols - x, lignes - y) < 4.5;   // la bordure peinte
+      const gamme = bord ? SEURAT.bordure : alea(i + 71, j + 13) > h ? SEURAT.ciel : SEURAT.herbe;
+      const couleur = gamme[Math.floor(alea(i * 5 + 3, j * 7 + 1) * gamme.length)];
+      const r = rayon * (0.8 + 0.4 * alea(i + 9, j + 4)) * echelle;
+      c.drawImage(touche(couleur, r), x * echelle - r - 1, y * echelle - r - 1);
+    }
+    fondSeurat = { cle, toile };
+    return toile;
+  }
+
+  // Rend vrai si tout a dû rapetisser pour ce film.
+  function pointillisme(ctx, image, rect, opts) {
+    const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity;
+    const reduit = q < 22;
+    const u = 2 * (reduit ? Math.max(0.3, q / 22) : 1);   // px par unité
+    const cols = rect.l / u, lignes = rect.h / u;
+    const echelle = Math.max(1, ctx.getTransform().a * u);
+    ctx.save();
+    ctx.translate(rect.x0, rect.y0); ctx.scale(u, u);
+    const fond = fondPointilliste(Math.ceil(cols), Math.ceil(lignes), echelle);
+    ctx.drawImage(fond, 0, 0, fond.width / echelle, fond.height / echelle);
+    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    const trous = paires(image.trous).map(([x, y]) => versGrille(x, y));
+    const ecarte = ecarteur(trous, 7.5);
+    const BANDE = 1.5, TOUCHE = 0.9;
+    const pose = (couleur, x, y, r) => { const t = touche(couleur, r * echelle); ctx.drawImage(t, x - (t.width / 2) / echelle, y - (t.height / 2) / echelle, t.width / echelle, t.height / echelle); };
+    const rayons = ecarte.rayons.map((R) => Math.max(0.8, Math.min(3.2, R - BANDE - TOUCHE - 1)));
+    // les halos clairs autour des trous, sous les lacets
+    trous.forEach(([x, y], i) => {
+      const r0 = rayons[i];
+      for (let k = 0; k < 26; k++) {
+        const a = alea(k, i + 50) * 2 * Math.PI, d = r0 + 0.4 + alea(i + 60, k) * 2.6;
+        pose(SEURAT.halo[k % SEURAT.halo.length], x + d * Math.cos(a), y + d * Math.sin(a), 0.8);
+      }
+    });
+    // les lacets : tous les 0,6 unité le long du trait, deux touches au hasard dans la bande (stable : le hasard dépend du rang)
+    image.lacets.forEach((p, n) => {
+      const idx = image.indices ? image.indices[n] : n, gamme = SEURAT.lacets[idx % SEURAT.lacets.length];
+      const pts = points(Array.from(p), versGrille, ecarte);
+      let reste = 0.3, k = 0;
+      for (let j = 1; j < pts.length; j++) {
+        const a = pts[j - 1], b = pts[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 1e-9) continue;
+        const tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l;
+        let s = reste;
+        while (s <= l) {
+          for (let e = 0; e < 2; e++, k++) {
+            const o = (alea(k, idx + 900) - 0.5) * 2 * BANDE, z = alea(idx + 77, k);
+            const couleur = z < 0.55 ? gamme[0] : z < 0.72 ? gamme[1] : z < 0.9 ? gamme[2] : gamme[3];
+            pose(couleur, a[0] + s * tx - o * ty, a[1] + s * ty + o * tx, TOUCHE * (0.8 + 0.2 * alea(k, idx + 5)));
+          }
+          s += 0.6;
+        }
+        reste = s - l;
+      }
+    });
+    // les cœurs sombres des trous (les touches y restent dans le rayon), et le clou
+    trous.forEach(([x, y], i) => {
+      const r0 = rayons[i], tr = Math.min(0.8, r0 / 2);
+      const n = Math.max(3, Math.round(3 * r0 * r0));
+      for (let k = 0; k < n; k++) {
+        const a = alea(k, i + 10) * 2 * Math.PI, d = Math.sqrt(alea(i + 20, k)) * (r0 - tr);
+        pose(SEURAT.coeur[k % SEURAT.coeur.length], x + d * Math.cos(a), y + d * Math.sin(a), tr);
+      }
+    });
+    for (const [x, y] of paires(image.clou).map(([x, y]) => versGrille(x, y))) for (let k = 0; k < 14; k++) {
+      const a = alea(k, 700) * 2 * Math.PI, d = Math.sqrt(alea(701, k)) * 2;
+      pose(SEURAT.clou[k % SEURAT.clou.length], x + d * Math.cos(a), y + d * Math.sin(a), 0.85);
+    }
+    ctx.restore();
+    return reduit;
+  }
+
   // ------------------------------------------------------------ l'entrée
 
   // Le style peut-il dessiner cette image de ce mot ? Rend null si oui, sinon la raison.
@@ -317,7 +593,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${style === 'ascii' ? 'ASCII art' : 'pixel art'} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -326,6 +602,8 @@ const Styles = (() => {
     const rect = rectangleVu(vue);
     if (style === 'ascii') { ascii(ctx, image, rect, opts); if (derniereGrille.affine) return `grille affinée à ${derniereGrille.cols} colonnes : deux trous se croisent de près dans ce film`; }
     else if (style === 'pixels') pixels(ctx, image, rect, opts);
+    else if (style === 'mosaique') { if (mosaique(ctx, image, rect, opts)) return 'tesselles plus petites : deux trous se croisent de près dans ce film'; }
+    else if (style === 'pointillisme') { if (pointillisme(ctx, image, rect, opts)) return 'touches plus petites : deux trous se croisent de près dans ce film'; }
     return '';
   }
 
@@ -382,5 +660,49 @@ const Styles = (() => {
     return encodeur.fin();
   }
 
-  return { gifPixels, gifAscii, _interne: { chemins, ecarteur, sansCoins, grillePixels }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
+  // Le film en MP4 (AV1), comme l'export de la page publique (web/exports.js, emballage web/mp4.js) : chaque image dessinée dans le style sur
+  // une toile de [cote] × [cote], encodée par le VideoEncoder du navigateur ; cadence constante, 0,5 s sur la première image et 1,5 s sur la
+  // dernière (images répétées : les lecteurs coupent un dernier échantillon long), une image clé toutes les 50. Rend un Blob.
+  async function mp4(images, style, vue, opts, ips, avance, cote = 1000) {
+    if (typeof VideoEncoder === 'undefined' || typeof construitMP4 === 'undefined') throw new Error('ce navigateur ne sait pas encoder de vidéo (WebCodecs)');
+    const surface = cote * cote;
+    let niveau = 16;
+    for (const [max, n] of [[147456, 0], [278784, 1], [665856, 4], [1065024, 5], [2359296, 8], [8912896, 12]]) if (surface <= max) { niveau = n; break; }
+    const config = { codec: `av01.0.${String(niveau).padStart(2, '0')}M.08`, width: cote, height: cote, bitrate: Math.round(3e6 * surface / 640000), framerate: ips, latencyMode: 'realtime' };
+    if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('ce navigateur ne sait pas fabriquer de l\'AV1 à cette taille');
+    const duree = Math.round(1000 / ips), n = images.length;
+    const programme = [];
+    images.forEach((_, i) => { const fois = i === 0 ? Math.round(500 / duree) : i === n - 1 ? Math.round(1500 / duree) : 1; for (let r = 0; r < Math.max(1, fois); r++) programme.push(i); });
+    const rect = rectangleVu(vue);
+    const toile = document.createElement('canvas'); toile.width = toile.height = cote;
+    const ctx = toile.getContext('2d');
+    const morceaux = [];
+    let erreur = null;
+    const encodeur = new VideoEncoder({ output: (m) => { const o = new Uint8Array(m.byteLength); m.copyTo(o); morceaux.push({ octets: o, cle: m.type === 'key', ts: m.timestamp }); }, error: (e) => { erreur = e; } });
+    try {
+      encodeur.configure(config);
+      let temps = 0;
+      for (let k = 0; k < programme.length; k++) {
+        if (erreur) throw erreur;
+        if (k === 0 || programme[k] !== programme[k - 1]) {   // une image répétée n'est pas redessinée
+          const e = cote / rect.l;
+          ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
+          dessine(ctx, images[programme[k]], style, vue, { ...opts, images });
+        }
+        const cadre = new VideoFrame(toile, { timestamp: temps, duration: duree * 1000 });
+        encodeur.encode(cadre, { keyFrame: k % 50 === 0 });
+        cadre.close();
+        temps += duree * 1000;
+        if (k % 4 === 3) await avance(k + 1, programme.length);
+        while (encodeur.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 0));
+      }
+      await encodeur.flush();
+      if (erreur) throw erreur;
+    } finally { try { encodeur.close(); } catch (e) { /* déjà fermé */ } }
+    morceaux.sort((a, b) => a.ts - b.ts);
+    const octets = construitMP4({ largeur: cote, hauteur: cote, niveau, echantillons: morceaux.map((x) => ({ octets: x.octets, cle: x.cle, duree })), mentions: { commentaire: opts.commentaire || '' } });
+    return new Blob([octets], { type: 'video/mp4' });
+  }
+
+  return { gifPixels, gifAscii, mp4, _interne: { points, chemins, ecarteur, sansCoins, grillePixels }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
 })();
