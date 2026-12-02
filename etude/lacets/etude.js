@@ -605,7 +605,7 @@ function brancheCommandes() {
     const b = $('b-mp4');
     b.disabled = true;
     try {
-      const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat' }[etat.style];
+      const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre' }[etat.style];
       const blob = await Styles.mp4(etat.images, etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, commentaire: `Ardoise à tresse, banc d'essai : ${etat.mot.map(nomLettre).join('')} (${nom})` }, etat.ips, (k, n) => {
         $('note-style').textContent = `MP4 : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
@@ -702,7 +702,7 @@ function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
   $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique'].includes(etat.style);   // (le pointillisme n'a qu'un grain)
   $('b-gif').hidden = !['ascii', 'pixels'].includes(etat.style);
-  $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme'].includes(etat.style);
+  $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre'].includes(etat.style);
   $('reglages-retractation').hidden = etat.film !== 'retractation';
   CASES_OPTIONS.forEach((id) => {
     if (id === 'c-regions') return;
@@ -1351,7 +1351,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (q.has('bissect')) { etat.bissect = true; $('c-bissect').checked = true; }
     if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; }
     if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; }
-    if (['ascii', 'pixels', 'mosaique', 'pointillisme'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=ascii|pixels|mosaique|pointillisme
+    if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=ascii|pixels|mosaique|pointillisme|feutre
     if (q.get('jeu') === 'traits') { etat.jeu = 'traits'; $('s-jeu').value = 'traits'; }
     if (['fin', 'gros'].includes(q.get('grain'))) { etat.grain = q.get('grain'); $('s-grain').value = etat.grain; } }
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous

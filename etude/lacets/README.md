@@ -466,3 +466,12 @@ une fois par taille). Trous en cœurs d'outremer sombre entourés d'un halo clai
 en groupe de touches orangées. Même écarteur que les autres styles (R = 7,5 unités) : les touches d'un lacet restent hors du cœur d'un trou ;
 tout rapetisse pour le film entier si deux trous passent à moins de 22 px. Vérifié par le calcul sur quatre mots et trois films : aucun
 contact. Environ 26 ms par image dans Firefox ; sur `1 -2 1 4 -3`, MP4 de 290 images, 11,6 s, 7,8 Mo.
+
+**Le feutre sur un cahier** (2026-12-02, idée de l'utilisateur ; `?style=feutre`, au plus 5 brins et 10 lettres, export MP4). Une page de
+cahier d'écolier à réglure Seyès (grands carreaux de 32 px, lignes fines tous les 8 px, marge rose, papier à peine grenu ; dessinée une fois
+par cadrage). Les lacets sont des traits de feutre aux couleurs de trousse (turquoise, framboise, orange, vert pomme, violet, rose, bleu,
+marron) : encre un peu transparente posée en multiplication (elle fonce aux croisements et laisse voir la réglure), trois passages décalés
+pour la fibre du feutre, un petit tremblé de la main (deux sinus de l'abscisse curviligne, stable d'une image à l'autre), une goutte d'encre
+aux deux bouts. Trous en petits ronds au feutre noir, clou en croix. Même écarteur (unité 2 px, R = 4 unités) : le trait, tremblé et gouttes
+compris, reste à plus d'un pixel du rond ; traits et ronds s'affinent pour le film entier si deux trous passent à moins de 18 px. Vérifié
+par le calcul sur quatre mots et trois films : aucun contact. Environ 21 ms par image dans Firefox.

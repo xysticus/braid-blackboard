@@ -4,7 +4,8 @@
 // - l'ASCII art : les lacets posés sur une grille de caractères (ASCII strict, ou traits Unicode aux coins arrondis) ;
 // - le pixel art : les lacets en gros pixels, avec leur ombre ;
 // - la mosaïque romaine, à la manière de Pompéi : des tesselles le long des lacets, sur un fond de tesselles beiges ;
-// - le pointillisme, à la manière de Seurat : des touches de couleurs juxtaposées.
+// - le pointillisme, à la manière de Seurat : des touches de couleurs juxtaposées ;
+// - le feutre sur un cahier : des traits de feutre sur une page à réglure Seyès.
 // Les chevauchements sont permis ; une seule règle : un lacet ne passe jamais sur un trou.
 // (Un troisième essai, les voies ferrées dessinées avec ballast, traverses et gares, a été écarté le jour même ; le calcul des voies, gardé
 // pour une représentation mathématique à venir, est dans voie_ferree.js.)
@@ -12,7 +13,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -586,6 +587,107 @@ const Styles = (() => {
     return reduit;
   }
 
+  // ------------------------------------------------------------ le feutre sur un cahier
+
+  // Un dessin au feutre sur une page de cahier d'écolier (réglure Seyès : grands carreaux de 32 px, lignes fines tous les 8 px, marge rose,
+  // papier à peine grenu). Les lacets sont des traits de feutre aux couleurs de trousse : encre un peu transparente qui fonce là où deux
+  // traits se croisent (multiplication), trois passages légèrement décalés qui laissent voir la fibre du feutre, un petit tremblé de la main
+  // (stable : il dépend de l'abscisse curviligne), une goutte d'encre là où le feutre s'est posé. Les trous sont de petits ronds au feutre noir,
+  // le clou une croix. Même écarteur que les autres styles (unité 2 px, R = 4 unités) : le trait, tremblé et gouttes compris (au plus 2,6 + 0,8 px
+  // de l'axe), reste à plus d'un pixel du rond (au plus 3,5 px) ; traits et ronds s'affinent pour le film entier si deux trous
+  // passent à moins de 18 px l'un de l'autre.
+  const FEUTRE = {
+    papier: '#fbf9f1', fines: '#d3d6ec', grands: '#a9b0dc', marge: '#e2919b', encre: '#2d2f3a',
+    lacets: ['#1f9e9a', '#d6336c', '#f08c2e', '#5aa832', '#7b4bb7', '#e05ab0', '#3d5fb0', '#8a5a2b'],
+  };
+
+  let papierCahier = { cle: '', toile: null };
+  function papier(rect, echelle) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle].join(',');
+    if (papierCahier.cle === cle) return papierCahier.toile;
+    const L = Math.ceil(rect.l * echelle), H = Math.ceil(rect.h * echelle);
+    const toile = document.createElement('canvas'); toile.width = L; toile.height = H;
+    const c = toile.getContext('2d');
+    c.fillStyle = FEUTRE.papier; c.fillRect(0, 0, L, H);
+    const im = c.getImageData(0, 0, L, H), d = im.data;   // le grain du papier
+    for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) {
+      const v = (alea(x, y) - 0.5) * 7 + (alea(x >> 3, (y >> 3) + 9000) - 0.5) * 5, k = 4 * (y * L + x);
+      d[k] += v; d[k + 1] += v; d[k + 2] += v;
+    }
+    c.putImageData(im, 0, 0);
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    const ligne = (x0, y0, x1, y1, couleur, l) => { c.strokeStyle = couleur; c.lineWidth = l; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+    const xa = rect.x0, xb = rect.x0 + rect.l, ya = rect.y0, yb = rect.y0 + rect.h;
+    for (let y = Math.ceil(ya / 8) * 8; y < yb; y += 8) ligne(xa, y, xb, y, y % 32 === 0 ? FEUTRE.grands : FEUTRE.fines, y % 32 === 0 ? 1 : 0.6);
+    for (let x = Math.ceil(xa / 32) * 32; x < xb; x += 32) ligne(x, ya, x, yb, FEUTRE.fines, 0.6);
+    const xm = xa + 0.11 * rect.l;
+    ligne(xm, ya, xm, yb, FEUTRE.marge, 1.2);
+    papierCahier = { cle, toile };
+    return toile;
+  }
+
+  // Rend vrai si traits et ronds ont dû s'affiner pour ce film.
+  function feutre(ctx, image, rect, opts) {
+    const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity;
+    const reduit = q < 18, f = reduit ? Math.max(0.45, q / 18) : 1;   // l'échelle des traits et des ronds
+    const echelle = Math.max(1, ctx.getTransform().a);
+    const fond = papier(rect, echelle);
+    ctx.drawImage(fond, rect.x0, rect.y0, fond.width / echelle, fond.height / echelle);
+    const u = 2 * f;   // l'unité de l'écarteur, en px
+    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    const trous = paires(image.trous).map(([x, y]) => versGrille(x, y));
+    const ecarte = ecarteur(trous, 4);
+    const LARGEUR = 4.2 * f, TREMBLE = 0.8 * f;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = 'multiply';
+    image.lacets.forEach((p, n) => {
+      const idx = image.indices ? image.indices[n] : n, couleur = FEUTRE.lacets[idx % FEUTRE.lacets.length];
+      const pts = points(Array.from(p), versGrille, ecarte).map(([x, y]) => [rect.x0 + x * u, rect.y0 + y * u]);
+      if (pts.length < 2) return;
+      // le tremblé de la main : un décalage perpendiculaire lent, somme de deux sinus de l'abscisse curviligne (phases propres au lacet)
+      let s = 0;
+      const ph1 = alea(idx, 1) * 6.28, ph2 = alea(idx, 2) * 6.28;
+      const trace = pts.map((q, j) => {
+        const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        if (j > 0) s += Math.hypot(q[0] - pts[j - 1][0], q[1] - pts[j - 1][1]);
+        const t = TREMBLE * (0.65 * Math.sin(s / 23 + ph1) + 0.35 * Math.sin(s / 7.5 + ph2));
+        return [q[0] - t * (b[1] - a[1]) / l, q[1] + t * (b[0] - a[0]) / l, -(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+      });
+      const passe = (largeur, alpha, decal) => {
+        ctx.strokeStyle = couleur; ctx.globalAlpha = alpha; ctx.lineWidth = largeur;
+        ctx.beginPath();
+        trace.forEach(([x, y, nx, ny], j) => { const X = x + decal * nx, Y = y + decal * ny; if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+        ctx.stroke();
+      };
+      passe(LARGEUR, 0.62, 0);            // le corps du trait
+      passe(0.6 * LARGEUR, 0.3, 0.35 * f); // la fibre du feutre : deux passages plus fins, décalés
+      passe(0.25 * LARGEUR, 0.22, -0.7 * f);
+      ctx.globalAlpha = 0.5; ctx.fillStyle = couleur;   // les gouttes d'encre aux deux bouts (le feutre s'y est posé)
+      for (const [x, y] of [trace[0], trace[trace.length - 1]]) { ctx.beginPath(); ctx.arc(x, y, 0.62 * LARGEUR, 0, 2 * Math.PI); ctx.fill(); }
+    });
+    ctx.restore();
+    // les trous : de petits ronds au feutre noir (un cercle qui ne se referme pas tout à fait, rempli d'encre), le clou une croix
+    ctx.save();
+    ctx.lineCap = 'round';
+    trous.forEach(([gx, gy], i) => {
+      const x = rect.x0 + gx * u, y = rect.y0 + gy * u;
+      const r = Math.max(1.2 * f, Math.min(3.5 * f, ecarte.rayons[i] * u - 0.62 * LARGEUR - TREMBLE - 1));
+      ctx.globalAlpha = 0.85; ctx.fillStyle = FEUTRE.encre;
+      ctx.beginPath(); ctx.arc(x, y, 0.7 * r, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = FEUTRE.encre; ctx.lineWidth = Math.min(1.6 * f, 0.6 * r); ctx.globalAlpha = 0.9;
+      const a0 = alea(i, 3) * 6.28;
+      ctx.beginPath(); ctx.arc(x, y, r - ctx.lineWidth / 2, a0, a0 + 2 * Math.PI * 0.94); ctx.stroke();
+    });
+    for (const [x, y] of paires(image.clou)) {
+      ctx.strokeStyle = FEUTRE.encre; ctx.lineWidth = 2.2 * f; ctx.globalAlpha = 0.85;
+      const r = 5 * f;
+      ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
+    }
+    ctx.restore();
+    return reduit;
+  }
+
   // ------------------------------------------------------------ l'entrée
 
   // Le style peut-il dessiner cette image de ce mot ? Rend null si oui, sinon la raison.
@@ -593,7 +695,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -604,6 +706,7 @@ const Styles = (() => {
     else if (style === 'pixels') pixels(ctx, image, rect, opts);
     else if (style === 'mosaique') { if (mosaique(ctx, image, rect, opts)) return 'tesselles plus petites : deux trous se croisent de près dans ce film'; }
     else if (style === 'pointillisme') { if (pointillisme(ctx, image, rect, opts)) return 'touches plus petites : deux trous se croisent de près dans ce film'; }
+    else if (style === 'feutre') { if (feutre(ctx, image, rect, opts)) return 'traits plus fins : deux trous se croisent de près dans ce film'; }
     return '';
   }
 
