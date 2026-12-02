@@ -5,7 +5,8 @@
 // - le pixel art : les lacets en gros pixels, avec leur ombre ;
 // - la mosaïque romaine, à la manière de Pompéi : des tesselles le long des lacets, sur un fond de tesselles beiges ;
 // - le pointillisme, à la manière de Seurat : des touches de couleurs juxtaposées ;
-// - le feutre sur un cahier : des traits de feutre sur une page à réglure Seyès.
+// - le feutre sur un cahier : des traits de feutre sur une page à réglure Seyès ;
+// - la laine : des fils de laine sur la table en bois de la couturière, autour d'épingles.
 // Les chevauchements sont permis ; une seule règle : un lacet ne passe jamais sur un trou.
 // (Un troisième essai, les voies ferrées dessinées avec ballast, traverses et gares, a été écarté le jour même ; le calcul des voies, gardé
 // pour une représentation mathématique à venir, est dans voie_ferree.js.)
@@ -13,7 +14,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -688,6 +689,143 @@ const Styles = (() => {
     return reduit;
   }
 
+  // ------------------------------------------------------------ la laine sur la table de la couturière
+
+  // Des fils de laine posés sur la table en bois de la couturière. La table : des planches de bois clair (veinage ondulé, nœuds, rainures entre
+  // les planches, léger vernis), peinte une fois par cadrage. Les fils : un brin épais (6,5 px), torsadé (les spires de la torsion en biais,
+  // sombres et claires), quelques poils qui dépassent, et une ombre portée sur le bois ; un fil qui passe sur un autre y jette son ombre. Couleurs
+  // de pelotes. Les trous sont des épingles à tête de verre (vues de dessus, avec leur reflet et leur ombre), le clou un bouton de nacre à quatre
+  // trous d'où partent les fils. Même écarteur (unité 2 px, R = 5,75 unités) : la laine, poils compris (au plus 3,25 + 2,5 px de l'axe), reste
+  // à plus d'un pixel de la tête d'épingle (au plus 4,5 px) ; tout s'affine pour le film entier si deux trous passent trop près l'un de l'autre.
+  const LAINE = {
+    planches: ['#c4935f', '#b98654', '#cc9c68', '#b07c4b', '#c89762'], rainure: '#5e3b1e', veine: [92, 56, 26],
+    fils: ['#d4a531', '#b5522e', '#2f5d48', '#2b5b6e', '#6e3a5c', '#d08a8f', '#e8dcc3', '#8a8a86'],
+    tetes: ['#e86a5a', '#f0e6d8', '#5fb3b0', '#f2cf63', '#9a7fd1', '#7cc28a'], bouton: '#efe6d6', bordBouton: '#c9bba2',
+  };
+
+  let tableBois = { cle: '', toile: null };
+  function tableDeBois(rect, echelle) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle].join(',');
+    if (tableBois.cle === cle) return tableBois.toile;
+    const L = Math.ceil(rect.l * echelle), H = Math.ceil(rect.h * echelle);
+    const toile = document.createElement('canvas'); toile.width = L; toile.height = H;
+    const c = toile.getContext('2d'), im = c.createImageData(L, H), d = im.data;
+    const hauteurPlanche = 110;   // px de l'image
+    for (let y = 0; y < H; y++) {
+      const Y = rect.y0 + y / echelle, n = Math.floor(Y / hauteurPlanche), dans = Y - n * hauteurPlanche;
+      const base = hexa(LAINE.planches[((n % LAINE.planches.length) + LAINE.planches.length) % LAINE.planches.length]);
+      const ph = alea(n, 17) * 100, freq = 0.55 + 0.25 * alea(n, 18);
+      // un nœud par planche, à une abscisse tirée au hasard
+      const kx = alea(n, 19) * 800, ky = hauteurPlanche * (0.3 + 0.4 * alea(n, 20));
+      for (let x = 0; x < L; x++) {
+        const X = rect.x0 + x / echelle;
+        const dx = (X - kx) / 26, dy = (dans - ky) / 9, r2 = dx * dx + dy * dy;
+        const noeud = 14 * Math.exp(-r2 * 0.5);
+        const v = Math.sin((dans + 5 * Math.sin(X / 97 + ph) + 2 * Math.sin(X / 23 + ph * 2) + noeud) * freq) * 0.5 + 0.5;
+        const fibre = (alea(Math.floor(X * 0.7), n * 1000 + Math.floor(dans * 3)) - 0.5) * 0.12;
+        let t = 0.22 * Math.pow(v, 3) + fibre + (r2 < 1.2 ? 0.25 * (1.2 - r2) : 0);
+        if (dans < 1.2) t = 0.75;   // la rainure entre deux planches
+        const k = 4 * (y * L + x);
+        for (let q = 0; q < 3; q++) d[k + q] = base[q] + (LAINE.veine[q] - base[q]) * Math.max(0, Math.min(1, t));
+        d[k + 3] = 255;
+      }
+    }
+    c.putImageData(im, 0, 0);
+    const g = c.createLinearGradient(0, 0, L, H);   // le vernis : un reflet très doux
+    g.addColorStop(0, 'rgba(255, 245, 225, 0.10)'); g.addColorStop(0.5, 'rgba(255, 245, 225, 0)'); g.addColorStop(1, 'rgba(60, 30, 10, 0.10)');
+    c.fillStyle = g; c.fillRect(0, 0, L, H);
+    tableBois = { cle, toile };
+    return toile;
+  }
+
+  const fonce = (c, t) => { const v = hexa(c); return '#' + v.map((x) => Math.round(x * (1 - t)).toString(16).padStart(2, '0')).join(''); };
+  const eclaircit = (c, t) => { const v = hexa(c); return '#' + v.map((x) => Math.round(x + (255 - x) * t).toString(16).padStart(2, '0')).join(''); };
+
+  // Rend vrai si tout a dû s'affiner pour ce film.
+  function laine(ctx, image, rect, opts) {
+    const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity;
+    // l'écarteur laisse au moins 0,45 q / 1,15 = 0,391 q px autour d'un trou quand deux trous sont à q px ; il faut la place de la laine
+    // (3,25 + 2,5 px, × f) d'un pixel et d'une tête d'au moins 1,8 f : f = (0,391 q − 1,2) / 7,55 au plus
+    const f = Math.min(1, Math.max(0.25, (0.391 * q - 1.2) / 7.55)), reduit = f < 1;
+    const echelle = Math.max(1, ctx.getTransform().a);
+    const fond = tableDeBois(rect, echelle);
+    ctx.drawImage(fond, rect.x0, rect.y0, fond.width / echelle, fond.height / echelle);
+    const u = 2 * f, versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    const trous = paires(image.trous).map(([x, y]) => versGrille(x, y));
+    const ecarte = ecarteur(trous, 5.75);
+    const W = 6.5 * f, POIL = 2.5 * f;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const fils = image.lacets.map((p, n) => {
+      const idx = image.indices ? image.indices[n] : n;
+      const pts = points(Array.from(p), versGrille, ecarte).map(([x, y]) => [rect.x0 + x * u, rect.y0 + y * u]);
+      return { idx, couleur: LAINE.fils[idx % LAINE.fils.length], pts };
+    });
+    const chemin = (pts, dx, dy) => { ctx.beginPath(); pts.forEach(([x, y], j) => (j ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy))); };
+    for (const fil of fils) {
+      if (fil.pts.length < 2) continue;
+      // l'ombre portée sur la table (et sur les fils déjà posés)
+      ctx.strokeStyle = 'rgba(45, 22, 6, 0.16)';
+      for (const [dx, dy, l] of [[1.6, 2.4, W + 2], [2.4, 3.4, W + 0.5]]) { ctx.lineWidth = l; chemin(fil.pts, dx * f, dy * f); ctx.stroke(); }
+      // le duvet (un halo doux, plus clair, qui ne dépasse pas les poils), puis le brin
+      ctx.strokeStyle = eclaircit(fil.couleur, 0.25); ctx.globalAlpha = 0.35; ctx.lineWidth = W + 2.2 * f; chemin(fil.pts, 0, 0); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.strokeStyle = fil.couleur; ctx.lineWidth = W; chemin(fil.pts, 0, 0); ctx.stroke();
+      // la torsion : des spires en biais tous les 3,2 px, sombres, avec un liseré clair juste à côté
+      const sombres = new Path2D(), claires = new Path2D(), poils = new Path2D();
+      let s = 0, prochaine = 0, k = 0;
+      for (let j = 1; j < fil.pts.length; j++) {
+        const a = fil.pts[j - 1], b = fil.pts[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (l < 1e-9) continue;
+        const tx = (b[0] - a[0]) / l, ty = (b[1] - a[1]) / l, nx = -ty, ny = tx;
+        while (prochaine <= s + l) {
+          const t = prochaine - s, cx = a[0] + t * tx, cy = a[1] + t * ty, h = W / 2 * 0.92, inc = 0.75 * h;
+          sombres.moveTo(cx - h * nx - inc * tx, cy - h * ny - inc * ty); sombres.lineTo(cx + h * nx + inc * tx, cy + h * ny + inc * ty);
+          const o = 0.9 * f;
+          claires.moveTo(cx - h * nx - inc * tx + o * tx, cy - h * ny - inc * ty + o * ty); claires.lineTo(cx + h * nx + inc * tx + o * tx, cy + h * ny + inc * ty + o * ty);
+          // de temps en temps, un poil qui dépasse d'un côté
+          if (alea(k, fil.idx + 40) < 0.7) {
+            const sg = alea(fil.idx + 41, k) < 0.5 ? -1 : 1, lp = POIL * (0.4 + 0.6 * alea(k, fil.idx + 42)), ang = (alea(k, fil.idx + 43) - 0.5) * 1.4;
+            const ex = cx + sg * (W / 2) * nx, ey = cy + sg * (W / 2) * ny;
+            const vx = sg * nx * Math.cos(ang) + tx * Math.sin(ang), vy = sg * ny * Math.cos(ang) + ty * Math.sin(ang);
+            poils.moveTo(ex - vx * 0.8 * f, ey - vy * 0.8 * f); poils.quadraticCurveTo(ex + vx * lp * 0.6 + tx * 0.5, ey + vy * lp * 0.6 + ty * 0.5, ex + vx * lp, ey + vy * lp);
+          }
+          prochaine += 3.2 * f; k++;
+        }
+        s += l;
+      }
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = fonce(fil.couleur, 0.3); ctx.lineWidth = 1.2 * f; ctx.globalAlpha = 0.45; ctx.stroke(sombres);
+      ctx.strokeStyle = eclaircit(fil.couleur, 0.35); ctx.lineWidth = 0.7 * f; ctx.globalAlpha = 0.55; ctx.stroke(claires);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = eclaircit(fil.couleur, 0.25); ctx.lineWidth = 0.55 * f; ctx.globalAlpha = 0.65; ctx.stroke(poils);
+      ctx.globalAlpha = 1;
+    }
+    // les épingles (les trous) : leur ombre, puis la tête de verre avec son reflet
+    trous.forEach(([gx, gy], i) => {
+      const x = rect.x0 + gx * u, y = rect.y0 + gy * u;
+      const r = Math.max(1.8 * f, Math.min(4.5 * f, ecarte.rayons[i] * u - W / 2 - POIL - 1));
+      ctx.fillStyle = 'rgba(45, 22, 6, 0.25)'; ctx.beginPath(); ctx.ellipse(x + 0.5 * r, y + 0.7 * r, r * 0.95, r * 0.8, 0, 0, 2 * Math.PI); ctx.fill();
+      const c = LAINE.tetes[i % LAINE.tetes.length];
+      const g = ctx.createRadialGradient(x - 0.35 * r, y - 0.4 * r, 0.1 * r, x, y, r);
+      g.addColorStop(0, eclaircit(c, 0.75)); g.addColorStop(0.35, c); g.addColorStop(1, fonce(c, 0.35));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.arc(x - 0.38 * r, y - 0.42 * r, 0.22 * r, 0, 2 * Math.PI); ctx.fill();
+    });
+    // le bouton de nacre (le clou), d'où partent les fils
+    for (const [x, y] of paires(image.clou)) {
+      const r = 8 * f;
+      ctx.fillStyle = 'rgba(45, 22, 6, 0.25)'; ctx.beginPath(); ctx.arc(x + 1.5 * f, y + 2 * f, r, 0, 2 * Math.PI); ctx.fill();
+      const g = ctx.createRadialGradient(x - 3 * f, y - 3 * f, 1, x, y, r);
+      g.addColorStop(0, '#fffaf2'); g.addColorStop(0.6, LAINE.bouton); g.addColorStop(1, LAINE.bordBouton);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = LAINE.bordBouton; ctx.lineWidth = 1 * f; ctx.beginPath(); ctx.arc(x, y, 0.72 * r, 0, 2 * Math.PI); ctx.stroke();
+      ctx.fillStyle = '#7d6e58';
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.beginPath(); ctx.arc(x + a * 0.28 * r, y + b * 0.28 * r, 0.11 * r, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    ctx.restore();
+    return reduit;
+  }
+
   // ------------------------------------------------------------ l'entrée
 
   // Le style peut-il dessiner cette image de ce mot ? Rend null si oui, sinon la raison.
@@ -695,7 +833,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -707,6 +845,7 @@ const Styles = (() => {
     else if (style === 'mosaique') { if (mosaique(ctx, image, rect, opts)) return 'tesselles plus petites : deux trous se croisent de près dans ce film'; }
     else if (style === 'pointillisme') { if (pointillisme(ctx, image, rect, opts)) return 'touches plus petites : deux trous se croisent de près dans ce film'; }
     else if (style === 'feutre') { if (feutre(ctx, image, rect, opts)) return 'traits plus fins : deux trous se croisent de près dans ce film'; }
+    else if (style === 'laine') { if (laine(ctx, image, rect, opts)) return 'fils plus fins : deux trous se croisent de près dans ce film'; }
     return '';
   }
 

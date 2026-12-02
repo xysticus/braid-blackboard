@@ -475,3 +475,12 @@ pour la fibre du feutre, un petit tremblé de la main (deux sinus de l'abscisse 
 aux deux bouts. Trous en petits ronds au feutre noir, clou en croix. Même écarteur (unité 2 px, R = 4 unités) : le trait, tremblé et gouttes
 compris, reste à plus d'un pixel du rond ; traits et ronds s'affinent pour le film entier si deux trous passent à moins de 18 px. Vérifié
 par le calcul sur quatre mots et trois films : aucun contact. Environ 21 ms par image dans Firefox.
+
+**La laine sur la table de la couturière** (2026-12-02, idée de l'utilisateur ; `?style=laine`, au plus 5 brins et 10 lettres, export MP4).
+La table : des planches de bois clair de 110 px (veinage ondulé, un nœud par planche, rainures, fibre, léger vernis), peinte une fois par
+cadrage. Les fils : un brin de 6,5 px dans un halo de duvet, torsadé (spires en biais tous les 3,2 px, sombres avec un liseré clair), des poils
+qui dépassent, une ombre portée sur le bois (un fil qui passe sur un autre y jette son ombre) ; couleurs de pelotes (moutarde, rouille, vert
+sapin, bleu pétrole, prune, vieux rose, écru, gris). Les trous sont des épingles à tête de verre vues de dessus (reflet, ombre), le clou un
+bouton de nacre à quatre trous. Même écarteur (unité 2 px, R = 5,75 unités) : la laine, poils et duvet compris, reste à plus d'un pixel de la
+tête d'épingle ; tout s'affine pour le film entier si deux trous passent trop près (facteur (0,391 q − 1,2) / 7,55 pour une distance q).
+Vérifié par le calcul sur quatre mots et trois films : aucun contact. Environ 29 ms par image dans Firefox.
