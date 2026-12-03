@@ -108,7 +108,7 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   dans l'environnement conda `cad-env`, carte AMD par HIP) : tubes de pierres semi-précieuses au rayon variable (jamais en contact, jamais sur
   une cheville : vérifié), chevilles d'or (trous), géode (clou), flaque sur le sable, vue plongeante ; sable soulevé par le vent (particules)
   et ondes des tubes dans l'eau (équation des ondes en numpy, cartes de hauteur) ; animation par clés de forme dans le .blend ;
-  `scene_tubes.py` ; sorties (.blend, PNG, MP4) dans `etude/blender/sortie/`, ignoré par git.
+  `scene_tubes.py` ; sorties (.blend, PNG, MP4) dans `etude/blender/sortie/`, ignoré par git. Tag `blender-tubes` (le premier film en Blender).
 - `imgs/` : images du README. `*.png` est dans `.gitignore` : les images du README existantes sont suivies,
   les nouvelles sorties ne le sont pas. Un sous-répertoire par méthode (`imgs/conforme/`, `imgs/diagramme/`,
   `imgs/rubans/`, `imgs/rubans_gauche/`), chacun avec un README et un `apercu.jpg` suivi ; les films (`film_*.mp4`, ignorés)
