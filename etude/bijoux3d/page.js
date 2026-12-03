@@ -13,6 +13,10 @@ const RECT = { x0: 0, y0: 0, l: COTE, h: COTE };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const rad = Math.PI / 180;
 
+// Le sens de lecture (web/programme.js, comme le banc des lacets) : le film est calculé une fois, seul l'ordre des images change.
+const longueur = () => (film.fini ? film.ordre.length : film.total);
+const imageAt = (p) => film.images[film.fini ? film.ordre[p] : p];
+function rangeLeFilm() { film.ordre = ordreDesImages(film.total, $('sens').value); film.f = 0; }
 const film = { mot: [], images: [], total: 0, f: 0, lecture: false, derniere: 0, worker: null, message: '' };
 const cam = { azimut: 0, elevation: 38, distance: 13, focale: 38 };
 let vue = null;
@@ -117,11 +121,12 @@ function groupes(o, ctx) {
 
 function dessine() {
   if (!vue) return;
-  const image = film.images[film.f];
+  const image = imageAt(film.f);
   const ctx = { velours: $('velours').value };
   const scene = {
     camera: cam,
     lumiere: { azimut: +$('l-azimut').value, hauteur: +$('l-hauteur').value, intensite: +$('l-intensite').value },
+    lumiere2: { azimut: +$('l2-azimut').value, hauteur: +$('l2-hauteur').value, intensite: +$('l2-intensite').value },
     fond: [0.035, 0.035, 0.05],
     groupes: image ? groupes(objetsDeImage(image, optionsDuFilm()), ctx) : { boite: groupesVelours(ctx) },
   };
@@ -143,9 +148,9 @@ function groupesVelours(ctx) {
 function optionsDuFilm() { return { bijou: $('bijou').value, grain: $('grain').value, images: film.images.filter(Boolean), P: plateau() }; }
 
 function majEtat() {
-  $('image').max = Math.max(0, film.total - 1);
+  $('image').max = Math.max(0, longueur() - 1);
   $('image').value = film.f;
-  $('etat').textContent = film.message || `image ${film.f + 1} / ${film.total || '…'}`;
+  $('etat').textContent = film.message || `image ${film.f + 1} / ${longueur() || '…'}`;
 }
 
 function calculeFilm() {
@@ -153,19 +158,19 @@ function calculeFilm() {
   $('erreur').hidden = true;
   if (!mot.length) { $('erreur').textContent = 'mot vide'; $('erreur').hidden = false; return; }
   if (film.worker) film.worker.terminate();
-  Object.assign(film, { mot, images: [], total: 0, f: 0, message: 'calcul…', lecture: false });
+  Object.assign(film, { mot, images: [], total: 0, f: 0, fini: false, ordre: [], message: 'calcul…', lecture: false });
   const w = new Worker('../../web/travail.js?v=' + Date.now());
   film.worker = w;
   w.onmessage = (e) => {
     const d = e.data;
     if (film.worker !== w) return;
     if (d.type === 'image') {
-      film.images[d.k] = d.image; film.total = d.total;
+      film.images[d.k] = d.image; film.total = d.total; film.fini = false;
       if (d.k === 0) dessine();
       if (d.k % 16 === 0) majEtat();
     } else if (d.type === 'fini') {
       film.message = d.erreur ? d.message : '';
-      if (!d.erreur) { Styles.identifieLesTrous(film.images); film.f = Math.min(film.imageDemandee || 0, film.total - 1); }
+      if (!d.erreur) { Styles.identifieLesTrous(film.images); film.fini = true; rangeLeFilm(); if (location.search.includes('enregistre')) setTimeout(enregistre, 500); film.f = Math.min(film.imageDemandee || 0, longueur() - 1); }
       majEtat(); dessine();
     }
   };
@@ -179,9 +184,9 @@ function joue(maintenant) {
   const pas = Math.floor((maintenant - film.derniere) * IPS / 1000);
   if (pas > 0) {
     film.derniere = maintenant;
-    const suivante = Math.min(film.total - 1, film.f + pas);
-    if (film.images[suivante]) { film.f = suivante; majEtat(); dessine(); }
-    if (film.f >= film.total - 1 && film.total) { film.lecture = false; $('jouer').textContent = '▶'; return; }
+    const suivante = Math.min(longueur() - 1, film.f + pas);
+    if (imageAt(suivante)) { film.f = suivante; majEtat(); dessine(); }
+    if (film.f >= longueur() - 1 && film.total) { film.lecture = false; $('jouer').textContent = '▶'; return; }
   }
   requestAnimationFrame(joue);
 }
@@ -192,9 +197,12 @@ function scene_json(pas) {
   const P = plateau();
   const arrondi = (a) => a.map((x) => Math.round(x * 1000) / 1000);
   const images = [];
-  for (let k = 0; k < film.total; k += pas) {
-    if (!film.images[k]) continue;
-    const o = objetsDeImage(film.images[k], optionsDuFilm());
+  const positions = [];   // une image sur `pas`, et la dernière (le film du sens choisi, boucles comprises)
+  for (let k = 0; k < longueur(); k += pas) positions.push(k);
+  if (positions[positions.length - 1] !== longueur() - 1) positions.push(longueur() - 1);
+  for (const k of positions) {
+    if (!imageAt(k)) continue;
+    const o = objetsDeImage(imageAt(k), optionsDuFilm());
     images.push({ k, f: Math.round(o.f * 1000) / 1000,
       lacets: o.lacets.map((l) => ({ idx: l.idx, pts: l.pts.map((p) => arrondi(p)) })),
       trous: o.trous.map((t) => ({ id: t.id, u: Math.round(t.u * 1000) / 1000, v: Math.round(t.v * 1000) / 1000, r: Math.round(t.r * 1000) / 1000 })),
@@ -204,6 +212,7 @@ function scene_json(pas) {
     version: 1, mot: film.mot, style: $('bijou').value, echelle: ECHELLE, images_par_lettre: IMAGES_PAR_LETTRE, ips: IPS,
     plateau: { inclinaison: +$('inclinaison').value, largeur: P.largeur, hauteur: P.largeur * 0.85, velours: $('velours').value, U: P.U, V: P.V, N: P.N },
     camera: { ...cam }, lumiere: { azimut: +$('l-azimut').value, hauteur: +$('l-hauteur').value, intensite: +$('l-intensite').value },
+    lumiere2: { azimut: +$('l2-azimut').value, hauteur: +$('l2-hauteur').value, intensite: +$('l2-intensite').value }, sens: $('sens').value,
     couleurs: { perles: COULEURS_PERLES, ors: ORS, pierres: PIERRES }, pas_images: pas, images,
   };
 }
@@ -227,13 +236,14 @@ function init() {
   lieCurseur('inclinaison'); lieCurseur('largeur');
   lieCurseur('azimut', (v) => { cam.azimut = v; }); lieCurseur('elevation', (v) => { cam.elevation = v; });
   lieCurseur('distance', (v) => { cam.distance = v; }); lieCurseur('focale', (v) => { cam.focale = v; });
-  lieCurseur('l-azimut'); lieCurseur('l-hauteur'); lieCurseur('l-intensite');
+  lieCurseur('l-azimut'); lieCurseur('l-hauteur'); lieCurseur('l-intensite'); lieCurseur('l2-azimut'); lieCurseur('l2-hauteur'); lieCurseur('l2-intensite');
+  $('sens').addEventListener('change', () => { if (film.fini) { film.lecture = false; $('jouer').textContent = '▶'; rangeLeFilm(); majEtat(); dessine(); } });
   $('velours').addEventListener('change', dessine); $('bijou').addEventListener('change', dessine); $('grain').addEventListener('change', dessine);
   $('mot').addEventListener('change', calculeFilm);
-  $('image').addEventListener('input', () => { film.lecture = false; $('jouer').textContent = '▶'; const k = +$('image').value; if (film.images[k]) { film.f = k; majEtat(); dessine(); } });
+  $('image').addEventListener('input', () => { film.lecture = false; $('jouer').textContent = '▶'; const k = +$('image').value; if (imageAt(k)) { film.f = k; majEtat(); dessine(); } });
   $('jouer').addEventListener('click', () => {
     film.lecture = !film.lecture; $('jouer').textContent = film.lecture ? '⏸' : '▶';
-    if (film.lecture) { if (film.f >= film.total - 1) film.f = 0; film.derniere = performance.now(); requestAnimationFrame(joue); }
+    if (film.lecture) { if (film.f >= longueur() - 1) film.f = 0; film.derniere = performance.now(); requestAnimationFrame(joue); }
   });
   $('enregistre').addEventListener('click', enregistre);
   $('de-face').addEventListener('click', () => { for (const [id, v] of [['azimut', 0], ['elevation', 38], ['distance', 13]]) { $(id).value = v; $(id).dispatchEvent(new Event('input')); } });
@@ -251,7 +261,7 @@ function init() {
   T.addEventListener('wheel', (e) => { e.preventDefault(); const c = $('distance'); c.value = Math.max(+c.min, Math.min(+c.max, cam.distance * (e.deltaY > 0 ? 1.07 : 0.93))); c.dispatchEvent(new Event('input')); }, { passive: false });
   window.addEventListener('resize', dessine);
   const q = new URLSearchParams(location.search);   // ?mot=1 -2 1&bijou=chainettes&image=60&azimut=20… (réglages de départ, utiles aux captures)
-  for (const id of ['mot', 'bijou', 'velours', 'grain', 'inclinaison', 'largeur', 'azimut', 'elevation', 'distance', 'focale']) if (q.has(id)) { $(id).value = q.get(id); $(id).dispatchEvent(new Event('input')); }
+  for (const id of ['mot', 'bijou', 'velours', 'grain', 'sens', 'inclinaison', 'largeur', 'azimut', 'elevation', 'distance', 'focale']) if (q.has(id)) { $(id).value = q.get(id); $(id).dispatchEvent(new Event('input')); }
   film.imageDemandee = q.has('image') ? +q.get('image') : 0;
   calculeFilm();
 }

@@ -23,29 +23,29 @@ const Bijoux3D = (() => {
   const FS = `#version 300 es
   precision highp float;
   in vec3 v_wpos; in vec3 v_n; in vec4 v_col; in vec3 v_loc;
-  uniform vec3 u_eye; uniform vec3 u_ldir; uniform float u_lum;
+  uniform vec3 u_eye; uniform vec3 u_ldir; uniform float u_lum; uniform vec3 u_ldir2; uniform float u_lum2;
   out vec4 o;
   float hash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   void main() {
     int mat = int(v_col.a + 0.5);
     if (mat == 4) { float r = length(v_loc.xy); o = vec4(0.0, 0.0, 0.0, 0.55 * clamp(1.0 - r * r, 0.0, 1.0)); return; }
-    vec3 N = normalize(v_n), V = normalize(u_eye - v_wpos), L = normalize(u_ldir), H = normalize(L + V), c = v_col.rgb, col;
-    float nl = max(dot(N, L), 0.0), nv = max(dot(N, V), 0.0), fr = pow(1.0 - nv, 3.0);
+    vec3 N = normalize(v_n), V = normalize(u_eye - v_wpos), L = normalize(u_ldir), H = normalize(L + V), L2 = normalize(u_ldir2), H2 = normalize(L2 + V), c = v_col.rgb, col;
+    float nl = max(dot(N, L), 0.0) * u_lum + max(dot(N, L2), 0.0) * u_lum2, nv = max(dot(N, V), 0.0), fr = pow(1.0 - nv, 3.0);
     float amb = 0.26;
     if (mat == 0) {   // le velours : un grain fin, et le lustre des poils qui accroche la lumière rasante
       float g = hash(floor(v_wpos * 220.0));
       col = c * (amb + (1.0 - amb) * nl) * (0.93 + 0.14 * g) + (0.5 * c + 0.12) * fr * 0.9;
     } else if (mat == 1) {   // la perle : un cœur doux, un reflet, un voile irisé au bord
-      float spec = pow(max(dot(N, H), 0.0), 80.0);
+      float spec = pow(max(dot(N, H), 0.0), 80.0) * u_lum + pow(max(dot(N, H2), 0.0), 80.0) * u_lum2;
       col = c * (amb + (1.0 - amb) * nl) + vec3(1.0) * spec * 0.85 + mix(vec3(0.95, 0.78, 0.86), vec3(0.72, 0.86, 0.97), N.y * 0.5 + 0.5) * fr * 0.4;
     } else {   // l'or : un environnement chaud, un reflet net
       vec3 R = reflect(-V, N);
       float e = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
       vec3 env = mix(vec3(0.10, 0.07, 0.05), vec3(1.0, 0.92, 0.76), pow(e, 1.5));
-      float spec = pow(max(dot(N, H), 0.0), 110.0);
+      float spec = pow(max(dot(N, H), 0.0), 110.0) * u_lum + pow(max(dot(N, H2), 0.0), 110.0) * u_lum2;
       col = c * env * (0.5 + 0.6 * nl) * 1.15 + vec3(1.0) * spec;
     }
-    o = vec4(col * u_lum, 1.0);
+    o = vec4(col, 1.0);
   }`;
 
   // ------------------------------------------------------------ les maillages (positions et normales entrelacées, indices)
@@ -118,7 +118,7 @@ const Bijoux3D = (() => {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     const loc = (n) => gl.getAttribLocation(prog, n), uni = (n) => gl.getUniformLocation(prog, n);
     const L = { pos: loc('a_pos'), norm: loc('a_norm'), m: [0, 1, 2, 3].map((i) => loc('a_m' + i)), col: loc('a_col') };
-    const U = { vp: uni('u_vp'), eye: uni('u_eye'), ldir: uni('u_ldir'), lum: uni('u_lum') };
+    const U = { vp: uni('u_vp'), eye: uni('u_eye'), ldir: uni('u_ldir'), lum: uni('u_lum'), ldir2: uni('u_ldir2'), lum2: uni('u_lum2') };
     const maillage = (m) => {
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
       const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.STATIC_DRAW);
@@ -149,6 +149,8 @@ const Bijoux3D = (() => {
       gl.useProgram(prog);
       gl.uniformMatrix4fv(U.vp, false, vp); gl.uniform3fv(U.eye, oeil);
       gl.uniform3f(U.ldir, Math.cos(lh) * Math.sin(la), Math.sin(lh), Math.cos(lh) * Math.cos(la)); gl.uniform1f(U.lum, l.intensite);
+      const l2 = scene.lumiere2 || { azimut: 0, hauteur: 45, intensite: 0 }, la2 = l2.azimut * rad, lh2 = l2.hauteur * rad;
+      gl.uniform3f(U.ldir2, Math.cos(lh2) * Math.sin(la2), Math.sin(lh2), Math.cos(lh2) * Math.cos(la2)); gl.uniform1f(U.lum2, l2.intensite);
       for (const nom of ordre) {
         const d = scene.groupes[nom];
         if (!d || !d.length) continue;

@@ -183,16 +183,17 @@ def construit_lacets(donnees: dict, parent, perles: bool) -> None:
         if perles:
             r = 3.3 * f
             sommets, faces = None, None
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=r, location=(0, 0, r))
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=r, location=(0, 0, 0))
             source = bpy.context.active_object
+            source.data.transform(mathutils.Matrix.Translation((0, 0, r)))   # la perle repose sur le velours : sa géométrie est posée dans son propre repère (Object Info, espace ORIGINAL, ignore la position de l'objet)
             source.name = f"perle_{i + 1}"; source.data.materials.append(materiau_perle(coul)); bpy.ops.object.shade_smooth()
             source.hide_render = True; source.hide_viewport = True
             pas = 2.04 * r
         else:
             pas_m = 6.0 * f
-            a, b, rt = 1.15 * pas_m, 0.45 * pas_m, 0.14 * pas_m
-            s1, f1 = maillon(a, b, rt, "xy", (0, 0, rt))              # à plat sur le velours
-            s2, f2 = maillon(a, b, rt, "xz", (pas_m, 0, b + rt))        # de chant, engagé dans le précédent
+            a, b, rt = 0.8 * pas_m, 0.42 * pas_m, 0.13 * pas_m   # vérifié : ni deux maillons de même sorte qui se touchent, ni un maillon à plat qui coupe son voisin de chant
+            s1, f1 = maillon(a, b, rt, "xy", (0, 0, 3.2 * rt))        # à plat, posé sur les barres basses des maillons de chant voisins (le bout du maillon passe dans leur trou)
+            s2, f2 = maillon(a, b, rt, "xz", (pas_m, 0, b + rt))        # de chant, sa barre basse sur le velours ; ses bouts passent dans les trous des maillons à plat
             source = objet_de_maillage(f"maillons_{i + 1}", s1 + s2, f1 + [tuple(j + len(s1) for j in fa) for fa in f2], materiau_or(coul), cache=True)
             pas = 2 * pas_m
         courbe = bpy.data.curves.new(f"lacet_{i + 1}", "CURVE")
@@ -309,6 +310,15 @@ def construit_lumiere_et_camera(donnees: dict) -> None:
     os_ = bpy.data.objects.new("lampe", soleil)
     scene.collection.objects.link(os_)
     os_.rotation_euler = vers_lampe.normalized().to_track_quat("Z", "Y").to_euler()
+    l2 = donnees.get("lumiere2")
+    if l2 and l2["intensite"] > 0:   # la lumière d'appoint : plus froide, de l'autre côté
+        a2, h2 = math.radians(l2["azimut"]), math.radians(l2["hauteur"])
+        v2 = mathutils.Vector(vers_blender((math.cos(h2) * math.sin(a2), math.sin(h2), math.cos(h2) * math.cos(a2))))
+        appoint = bpy.data.lights.new("appoint", "SUN")
+        appoint.energy = 4.0 * l2["intensite"]; appoint.angle = math.radians(8); appoint.color = rgb("#d8e4ff")
+        oa = bpy.data.objects.new("appoint", appoint)
+        scene.collection.objects.link(oa)
+        oa.rotation_euler = v2.normalized().to_track_quat("Z", "Y").to_euler()
     # une boîte à lumière au-dessus du plateau pour de beaux reflets sur les perles
     zone = bpy.data.lights.new("boite_a_lumiere", "AREA")
     zone.energy = 220.0 * lum["intensite"]; zone.shape = "RECTANGLE"; zone.size = 6; zone.size_y = 3
@@ -367,6 +377,7 @@ def main() -> None:
     construit_fermoir(donnees, parent)
     construit_lumiere_et_camera(donnees)
     configure_rendu(args.qualite, args.format)
+    scene.render.use_motion_blur = False   # les perles glissent le long des lacets : le flou de mouvement les étirait en tube lisse
     dernier = donnees["images"][-1]["k"]
     scene.frame_start, scene.frame_end = 1, TENUE_DEBUT + dernier + 1 + TENUE_FIN
     vues_en_camera()

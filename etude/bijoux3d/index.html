@@ -7,7 +7,7 @@
 <link rel="icon" href="../../web/favicon.svg" type="image/svg+xml">
 <script>
 { const v = Date.now(); ['../../web/ardoise.css', 'style.css'].forEach((f) => document.write('<link rel="stylesheet" href="' + f + '?v=' + v + '">'));
-  ['../lacets/styles.js', 'vue.js', 'page.js'].forEach((f) => document.write('<scr' + 'ipt defer src="' + f + '?v=' + v + '"></scr' + 'ipt>')); }
+  ['../../web/programme.js', '../lacets/styles.js', 'vue.js', 'page.js'].forEach((f) => document.write('<scr' + 'ipt defer src="' + f + '?v=' + v + '"></scr' + 'ipt>')); }
 </script>
 </head>
 <body>
@@ -29,6 +29,8 @@
     <label for="mot">Mot de tresse</label>
     <input id="mot" type="text" spellcheck="false" autocomplete="off" value="1 -2 1">
     <p id="erreur" class="erreur" hidden></p>
+    <label for="sens">Sens du film</label>
+    <select id="sens"><option value="nouer">nouer</option><option value="denouer">dénouer</option><option value="nouer-denouer">nouer-dénouer</option><option value="denouer-nouer" selected>dénouer-nouer</option></select>
     <label for="bijou">Bijou</label>
     <select id="bijou"><option value="perles">collier de perles</option><option value="chainettes">chaînettes en or</option></select>
     <label for="grain">Taille des perles et maillons</label>
@@ -45,10 +47,15 @@
       <label>distance <input id="distance" type="range" min="6" max="40" step="0.5" value="13"><output></output></label>
       <label>focale (champ) <input id="focale" type="range" min="15" max="70" value="38"><output></output></label>
     </fieldset>
-    <fieldset><legend>Lumière</legend>
+    <fieldset><legend>Lumière principale</legend>
       <label>azimut <input id="l-azimut" type="range" min="-90" max="90" value="-35"><output></output></label>
       <label>hauteur <input id="l-hauteur" type="range" min="10" max="85" value="45"><output></output></label>
       <label>intensité <input id="l-intensite" type="range" min="0.4" max="1.6" step="0.05" value="1"><output></output></label>
+    </fieldset>
+    <fieldset><legend>Lumière d'appoint</legend>
+      <label>azimut <input id="l2-azimut" type="range" min="-90" max="90" value="55"><output></output></label>
+      <label>hauteur <input id="l2-hauteur" type="range" min="10" max="85" value="30"><output></output></label>
+      <label>intensité <input id="l2-intensite" type="range" min="0" max="1.6" step="0.05" value="0.6"><output></output></label>
     </fieldset>
     <div class="boutons"><button id="de-face" type="button">de face</button><button id="enregistre" type="button">enregistrer la scène pour Blender</button></div>
     <p id="retour" class="aide" role="status"></p>
