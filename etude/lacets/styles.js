@@ -127,7 +127,7 @@ const Styles = (() => {
     fond: '#1f2427', grain: '#2b3236', trou: '#f1e6cb', clou: '#e9a66b',
     lacets: ['#e8a87c', '#85c7b3', '#c3a5e0', '#e6c86e', '#e58f9e', '#8fb8de', '#b5c97f', '#d9a26b'],
   };
-  const COLONNES = { fin: 110, moyen: 84, gros: 60 };
+  const COLONNES = { fin: 110, moyen: 84, gros: 60, tresgros: 44 };
   const POLICE = '"DejaVu Sans Mono", "Menlo", "Consolas", "Liberation Mono", monospace';
 
   // ASCII strict : la direction de la case (de la précédente à la suivante) donne - | / \ ; un tournant d'horizontal en vertical, . vers
@@ -260,7 +260,7 @@ const Styles = (() => {
     lacets: [['#f4a46a', '#9c5934'], ['#5fbfb4', '#2c6a6a'], ['#b7a1e0', '#5f5091'], ['#f2d47c', '#9c7b34'],
              ['#ec8ca3', '#94445e'], ['#8db9e3', '#46699a'], ['#abc781', '#5a763a'], ['#ea9a7d', '#93503b']],
   };
-  const TAILLES = { fin: 4, moyen: 6, gros: 9 };
+  const TAILLES = { fin: 4, moyen: 6, gros: 9, tresgros: 12 };
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   // Les pixels d'une image (RVBA, une case de la grille = un pixel) : { pix, cols, lignes, cote } ; dessinés par [pixels], encodés par
@@ -333,7 +333,7 @@ const Styles = (() => {
     lacets: ['#9c3d2c', '#c08a35', '#44606f', '#5f6f3b', '#7c4b62', '#8c5a3e', '#2f2b27', '#b56d3e'],
     rosace: '#2b2420', petales: '#3d332c', clou: '#a9452f', coeurClou: '#d2a24c',
   };
-  const TESSELLES = { fin: 5, moyen: 7, gros: 10 };
+  const TESSELLES = { fin: 5, moyen: 7, gros: 10, tresgros: 16 };
   const RAYON_MOSAIQUE = 2.2;
 
   // un nombre pseudo-aléatoire stable dans [0, 1) pour deux entiers (les irrégularités ne changent pas d'une image à l'autre)
@@ -410,6 +410,7 @@ const Styles = (() => {
     const { fond, grain } = fondsMosaique(cols, lignes, echelle);
     ctx.save();
     ctx.translate(rect.x0, rect.y0); ctx.scale(u, u);   // on dessine en cases
+    ctx.beginPath(); ctx.rect(0, 0, rect.l / u, rect.h / u); ctx.clip();   // rien hors du cadre (les générateurs qui défilent, dans l'aperçu vertical)
     ctx.drawImage(fond, 0, 0, fond.width / echelle, fond.height / echelle);
     const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
     const trous = paires(image.trous).map(([x, y]) => versGrille(x, y));
@@ -458,11 +459,83 @@ const Styles = (() => {
       tesselle(ctx, x, y, Math.PI / 4, 1.3, MOSAIQUE.clou, 1, 400);
       tesselle(ctx, x, y, Math.PI / 4, 0.5, MOSAIQUE.coeurClou, 2, 401);
     }
+    // 4 bis. en format vertical : le titre en tesselles (comme une inscription de Pompéi) entre deux frises de grecques, en haut ; les
+    // générateurs qui défilent, en bas (la lettre en cours au milieu, en or)
+    if (opts.bandeaux && rect.contenu) bandeauxRomains(ctx, rect, opts, u, cols);
     // 5. le grain de pierre sur le tout
     ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 0.55;
     ctx.drawImage(grain, 0, 0, grain.width / echelle, grain.height / echelle);
     ctx.restore();
     return reduit;
+  }
+
+  // Un texte posé en tesselles : écrit dans une toile hors écran d'une case par pixel, puis une tesselle (alignée sur la grille du fond)
+  // partout où la lettre couvre la case. (x, y) : le centre du texte, en cases ; `haut` : la hauteur des lettres, en cases.
+  function texteEnTesselles(ctx, texte, x, y, haut, couleurs, graine) {
+    const t = document.createElement('canvas'), c = t.getContext('2d', { willReadFrequently: true });
+    const police = `700 ${Math.round(haut)}px Georgia, "DejaVu Serif", serif`;
+    c.font = police;
+    // les lettres élargies de 25 % : en peu de cases, les jambages du « m » se touchaient (il se lisait « n »)
+    const etire = 1.25;
+    const larg = Math.ceil(etire * c.measureText(texte).width) + 4, h = Math.ceil(haut * 1.4) + 4;
+    t.width = larg; t.height = h;
+    c.font = police; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillStyle = '#000';
+    c.setTransform(etire, 0, 0, 1, larg / 2, 0);
+    c.fillText(texte, 0, h / 2);
+    const d = c.getImageData(0, 0, larg, h).data;
+    const i0 = Math.round(x - larg / 2), j0 = Math.round(y - h / 2);
+    for (let j = 0; j < h; j++) for (let i = 0; i < larg; i++) {
+      if (d[4 * (j * larg + i) + 3] < 110) continue;
+      const ci = i0 + i, cj = j0 + j;
+      const teinte = couleurs[Math.floor(alea(ci + graine, cj) * couleurs.length)];
+      tesselle(ctx, ci + 0.5, cj + 0.5, (alea(ci, cj + graine) - 0.5) * 0.12, 0.86, nuances(teinte)[Math.floor(alea(cj, ci) * 7)], ci, cj + graine);
+    }
+    return larg;
+  }
+
+  // Une frise de grecques (le méandre des Grecs et des Romains) en tesselles sombres : un motif de 7 cases de large et de 7 de haut,
+  // répété (une spirale carrée, reliée à la suivante par le bas) ; (x0, y0) : le coin haut gauche, en cases ; `largeur` : en cases.
+  const GRECQUE = ['######.', '#....#.', '#.##.#.', '#.#..#.', '#.####.', '#......', '#######'];
+  function frise(ctx, x0, y0, largeur, graine) {
+    for (let j = 0; j < GRECQUE.length; j++) for (let i = 0; i < largeur; i++) {
+      const motif = GRECQUE[j][i % 7];
+      if (motif !== '#') continue;
+      tesselle(ctx, x0 + i + 0.5, y0 + j + 0.5, (alea(i, j + graine) - 0.5) * 0.1, 0.86, nuances(MOSAIQUE.lacets[6])[Math.floor(alea(j, i + graine) * 7)], i, j + graine);
+    }
+  }
+
+  function bandeauxRomains(ctx, rect, opts, u, cols) {
+    const haut = (rect.contenu.y0 - rect.y0) / u, bas = (rect.y0 + rect.h - rect.contenu.y1) / u;   // la place libre, en cases
+    const titre = opts.titre || 'Mosaïque';
+    if (haut > 14) {
+      // le bloc (frise, titre, frise) centré dans la place libre, avec au moins 4 cases de marge au-dessus de la frise du haut
+      const marge = 4;
+      // la hauteur des lettres (le bloc fait 7 + 1 + 1,9 hl + 1 + 7 cases), plus une rangée de tesselles au-dessus et une au-dessous (demande
+      // de l'utilisateur : en grain gros, sans elles, le titre n'avait que 6 rangées et ne se lisait pas) ; jamais moins de 8 rangées
+      const hl = Math.max(8, Math.min(22, (haut - marge - 16) / 2.1) + 2);
+      const bloc = 16 + 1.9 * hl;
+      const yc = Math.max(marge, (haut - bloc) / 2) + 8 + 0.95 * hl;
+      const largeurFrise = Math.floor(cols * 0.86 / 7) * 7 + 1, xf = Math.round((cols - largeurFrise) / 2);
+      frise(ctx, xf, Math.round(yc - hl * 0.95 - 8), largeurFrise, 900);
+      texteEnTesselles(ctx, titre, cols / 2, yc, hl, [MOSAIQUE.lacets[0], MOSAIQUE.lacets[5]], 700);
+      frise(ctx, xf, Math.round(yc + hl * 0.95 + 1), largeurFrise, 950);
+    }
+    const t = opts.ticker;
+    if (t && t.lettres && t.lettres.length && bas > 10) {
+      // les générateurs en file, à espacement régulier ; la file glisse pour que la lettre en cours (position, réelle) soit au milieu
+      const hl = Math.min(14, bas * 0.38), yc = (rect.contenu.y1 - rect.y0) / u + bas * 0.5;
+      const nom = (k) => 'σ' + String(Math.abs(k)).replace(/\d/g, (c) => '₀₁₂₃₄₅₆₇₈₉'[Number(c)]) + (k < 0 ? '⁻¹' : '');
+      // l'espacement : la plus large des lettres (σᵢ⁻¹), plus un blanc d'une demi-lettre
+      const m = document.createElement('canvas').getContext('2d');
+      m.font = `700 ${Math.round(hl)}px Georgia, "DejaVu Serif", serif`;
+      const pas = Math.max(...t.lettres.map((k) => m.measureText(nom(k)).width)) + 0.6 * hl;
+      const courante = Math.min(t.lettres.length - 1, Math.max(0, Math.floor(t.position)));
+      t.lettres.forEach((k, j) => {
+        const x = cols / 2 + (j + 0.5 - t.position) * pas;
+        if (x < -pas || x > cols + pas) return;
+        texteEnTesselles(ctx, nom(k), x, yc, hl, j === courante ? ['#a8741c', '#b8842a'] : [MOSAIQUE.lacets[6], MOSAIQUE.lacets[2]], 300 + j * 17);
+      });
+    }
   }
 
   // ------------------------------------------------------------ le pointillisme
@@ -860,7 +933,7 @@ const Styles = (() => {
     const m = 0.06 * Math.max(x1 - x0, y1 - y0);
     let l = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m;
     if (h < l * 16 / 9) h = l * 16 / 9; else l = h * 9 / 16;
-    return { x0: (x0 + x1) / 2 - l / 2, y0: (y0 + y1) / 2 - h / 2, l, h };
+    return { x0: (x0 + x1) / 2 - l / 2, y0: (y0 + y1) / 2 - h / 2, l, h, contenu: { y0: y0 - m, y1: y1 + m } };
   }
 
   async function gifPixels(images, vue, opts, ips, avance) {
@@ -957,7 +1030,8 @@ const Styles = (() => {
         if (k === 0 || images[programme[k]] !== images[programme[k - 1]]) {   // une image répétée n'est pas redessinée
           const e = W / rect.l;
           ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
-          dessine(ctx, images[programme[k]], style, vue, { ...opts, images, rect });
+          const ticker = opts.positions ? { lettres: opts.lettresJouees || [], position: opts.positions[programme[k]] } : null;   // les générateurs qui défilent
+          dessine(ctx, images[programme[k]], style, vue, { ...opts, images, rect, ticker });
         }
         const cadre = new VideoFrame(toile, { timestamp: temps, duration: duree * 1000 });
         encodeur.encode(cadre, { keyFrame: k % 50 === 0 });
@@ -975,5 +1049,5 @@ const Styles = (() => {
     return new Blob([octets], { type: 'video/mp4' });
   }
 
-  return { gifPixels, gifAscii, mp4, _interne: { points, chemins, ecarteur, sansCoins, grillePixels }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
+  return { gifPixels, gifAscii, mp4, rectangleVertical, _interne: { points, chemins, ecarteur, sansCoins, grillePixels }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
 })();

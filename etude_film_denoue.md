@@ -198,3 +198,13 @@ H.264 par défaut, AV1 proposé. Le H.264 ne s'ouvrait pas dans le VLC de l'util
 - Vérifié dans Firefox 161 (Fedora 44) : page (dénouer-nouer vertical H.264, 241 images ; nouer carré AV1, 146 ; dénouer 1600 × 1600 H.264) et banc
   (pixel art en GIF vertical, 241 images en 555 × 987 ; mosaïque en MP4 vertical H.264, 241 images), relus par ffprobe, décodés sans erreur.
 - Reste : l'envoi sur Instagram (par l'utilisateur) ; les films Python (facultatif) ; Blender (laissé de côté).
+
+## 13. Dénouer autrement, puis renouer (2026-12-03, banc)
+
+Demande de l'utilisateur : un aller-retour dont le dénouement passe par d'autres mouvements que le nouement retourné. Un film calculé part
+toujours de l'identité ; le sens *dénouer* finit toujours sur l'identité : aucun des deux ne fait « méandre de w → identité → méandre de w ».
+Solution : deux films, celui de v⁻¹ joué à l'envers (v⁻¹ est la même tresse que w : il part du méandre de w, et le défait par les mouvements de
+v), puis celui de w ; v est un mot de la même tresse que w⁻¹, écrit autrement (|w| + 2 lettres, trouvé par réécriture avec les relations de
+tresse : `motsQuiDenouentAutrement`). Dans les lacets conformes, l'image d'un état ne dépend que de l'état : le film boucle sans couture. Fait
+dans le banc (sens `autrement`) ; la page pourra suivre (le même module, un bouton près du mot).
+

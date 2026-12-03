@@ -84,9 +84,13 @@ const etat = {
   mot: [], images: [], total: 0, k: 0, lecture: false, derniere: 0, reste: 0, travailleur: null,
   construction: true, tangentes: true, points: true, fantomes: true, libre: false, etude: true, sansMaillage: false, satellites: false, pur: false, plein: true, pointille: true, marqueurs: true, morph: true, maillage: false, precalcule: null, detendu: true, film: 'conforme', reprise: null, ips: 25, vue: null,
   style: 'classique', jeu: 'ascii', grain: 'moyen',   // les essais artistiques (styles.js)
+  titre: 'Mosaïque',   // la mosaïque en vertical : le titre en tesselles
   // le sens de lecture (programme.js) : etat.calcul garde les images dans l'ordre du calcul, etat.images les montre dans l'ordre du sens ;
   // sensChoisi : la personne l'a choisi (sinon il suit le style : dénouer-nouer pour les styles artistiques)
   sens: 'nouer', sensChoisi: false, calcul: null, ordre: null, format: 'carre', codec: 'h264',
+  // « dénouer autrement, puis renouer » : le mot v qui dénoue (même tresse que w⁻¹), les lettres et les débuts de lettre du film calculé
+  // (le mot, ou v · w pour ce sens), et les lettres jouées dans l'ordre du sens
+  denoue: null, lettresCalcul: [], chapitresCalcul: null, joues: { lettres: [], chapitres: [] },
 };
 const toile = $('toile');
 etat.graine = 1; etat.ordre = 'naturel';   // la rétractation : l'ordre des lacets (naturel, entiers, morceaux) et la graine du tirage
@@ -373,7 +377,16 @@ function dessine(k) {
   if (etat.style !== 'classique') {   // les essais artistiques (styles.js) : ASCII art, pixel art
     const raison = Styles.empechement(etat.style, image, etat.mot);
     $('note-style').textContent = raison ? raison + ' (dessin classique)' : '';
-    if (!raison) { $('note-style').textContent = Styles.dessine(ctx, image, etat.style, v, { jeu: etat.jeu, grain: etat.grain, images: etat.images }); $('compte-tangentes').textContent = ''; return; }
+    if (!raison) {
+      const o = { jeu: etat.jeu, grain: etat.grain, images: etat.images, titre: etat.titre, ticker: { lettres: etat.joues.lettres, position: positionDeLettre(k) } };
+      if (etat.format === 'vertical') {   // l'aperçu de l'export vertical : le cadre 9:16 au milieu de la fenêtre, bandes grises autour
+        const r = Styles.rectangleVertical(etat.calcul || etat.images), sv = 800 / r.h, ox = (800 - r.l * sv) / 2;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#3a3d44'; ctx.fillRect(0, 0, toile.width, toile.height);
+        ctx.setTransform(ECHELLE * sv, 0, 0, ECHELLE * sv, ECHELLE * (ox - r.x0 * sv), -ECHELLE * r.y0 * sv);
+        o.rect = r; o.bandeaux = true;
+      }
+      $('note-style').textContent = Styles.dessine(ctx, image, etat.style, v, o); $('compte-tangentes').textContent = ''; return;
+    }
   } else $('note-style').textContent = '';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -492,7 +505,12 @@ function va(k) {
   $('curseur').value = String(k);
   $('numero').value = String(k + 1);
   const tPur = etat.pur && etat.film === 'conforme' ? ` · t = ${(k === 0 ? 0 : lisse((((k - 1) % IMAGES_PAR_LETTRE) + 1) / IMAGES_PAR_LETTRE)).toFixed(3)}` : '';   // le paramètre de la transformation (0 : état k, 1 : état k+1)
-  const autreSens = etat.ordre && etat.sens !== 'nouer';   // dans un autre sens : l'image du film calculé, sans le détail de sa lettre
+  const autreSens = etat.ordre && etat.sens !== 'nouer' && etat.sens !== 'autrement';
+  if (etat.composite) {   // dénouer autrement, puis renouer : la partie (v qui dénoue, w qui renoue) et la lettre jouée
+    const j = Math.min(etat.joues.lettres.length - 1, Math.floor(positionDeLettre(k)));
+    $('position').textContent = `image ${k + 1} / ${etat.total} · ${k < etat.composite.nA - 1 ? 'v dénoue' : 'w renoue'} : ${etat.joues.lettres.length ? nomLettre(etat.joues.lettres[j]) : ''}`;
+    return;
+  }   // dans un autre sens : l'image du film calculé, sans le détail de sa lettre
   $('position').textContent = `image ${k + 1} / ${etat.total} · ${autreSens ? `sens ${NOMS_DES_SENS[etat.sens]}, image ${etat.ordre[k] + 1} du film calculé` : etat.film === 'suffixes' ? descriptionSuffixe(k) : etat.film === 'suffixes_anime' ? descriptionDemiTour(k) : descriptionImage(k)}${tPur}`;
   dessineTemoin(k);
   // le mot que les trous écrivent (film « rétractation ») : les lettres s'écrivent de gauche à droite, à mesure que le film est joué
@@ -583,7 +601,10 @@ function brancheCommandes() {
     if (!etat.sensChoisi) changeSensBanc(etat.style === 'classique' ? 'nouer' : 'denouer-nouer');   // le défaut des films « arty »
   };
   $('s-sens').onchange = (e) => { etat.sensChoisi = true; changeSensBanc(e.target.value); };
-  $('s-format').onchange = (e) => { etat.format = e.target.value; };
+  $('s-denoue').onchange = (e) => { $('c-denoue').value = e.target.value; $('c-denoue').dataset.touche = '1'; metsAJourDenoue(); if (etat.denoue) lance(etat.mot); };
+  $('c-denoue').onchange = () => { $('c-denoue').dataset.touche = '1'; metsAJourDenoue(); if (etat.denoue) lance(etat.mot); };
+  $('s-format').onchange = (e) => { etat.format = e.target.value; metsAJourOptions(); redessine(); };   // la fenêtre montre l'aperçu du format
+  $('c-titre').oninput = (e) => { etat.titre = e.target.value; redessine(); };
   $('s-codec').onchange = (e) => { etat.codec = e.target.value; };
   $('s-jeu').onchange = (e) => { etat.jeu = e.target.value; redessine(); };
   $('s-grain').onchange = (e) => { etat.grain = e.target.value; redessine(); };
@@ -595,7 +616,8 @@ function brancheCommandes() {
     b.disabled = true;
     try {
       const fabrique = etat.style === 'ascii' ? Styles.gifAscii : Styles.gifPixels;
-      const blob = await fabrique(sequenceDExport(), etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical' }, etat.ips, (k, n) => {
+      const seq = sequenceEtPositions();
+      const blob = await fabrique(seq.images, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical' }, etat.ips, (k, n) => {
         $('note-style').textContent = `GIF : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
       });
@@ -616,8 +638,10 @@ function brancheCommandes() {
     b.disabled = true;
     try {
       const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre', laine: 'laine' }[etat.style];
-      const titre = titreDuSens(etat.mot, etat.sens, (m) => m.map(nomLettre).join(''));
-      const blob = await Styles.mp4(sequenceDExport(), etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical', codec: etat.codec, programme: true,
+      const titre = etat.composite ? (etat.composite.v.concat(etat.composite.w)).map(nomLettre).join('') : titreDuSens(etat.mot, etat.sens, (m) => m.map(nomLettre).join(''));
+      const seq = sequenceEtPositions();
+      const blob = await Styles.mp4(seq.images, etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical', codec: etat.codec, programme: true,
+        bandeaux: etat.format === 'vertical', titre: etat.titre, lettresJouees: etat.joues.lettres, positions: seq.positions,
         commentaire: `Ardoise à tresse, banc d'essai : ${titre} (${nom})` }, etat.ips, (k, n) => {
         $('note-style').textContent = `MP4 : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
@@ -714,6 +738,7 @@ function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
   $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique'].includes(etat.style);   // (le pointillisme n'a qu'un grain)
   $('s-format').closest('label').hidden = etat.style === 'classique';
+  $('c-titre').closest('label').hidden = !(etat.style === 'mosaique' && etat.format === 'vertical');
   $('s-codec').closest('label').hidden = etat.style === 'classique';
   $('b-gif').hidden = !['ascii', 'pixels'].includes(etat.style);
   $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine'].includes(etat.style);
@@ -762,12 +787,25 @@ function appliqueSensBanc() {
   etat.ordre = ordreDesImages(etat.calcul.length, etat.sens);
   etat.images = etat.ordre.map((i) => etat.calcul[i]);
   etat.total = etat.images.length;
+  etat.joues = etat.chapitresCalcul ? lettresJouees(etat.ordre, etat.chapitresCalcul, etat.lettresCalcul) : { lettres: [], chapitres: [] };
+}
+
+// La position (réelle) de la lettre jouée à la position k du film : j + la fraction déjà faite de la lettre j (le défilement des générateurs).
+function positionDeLettre(k) {
+  const c = etat.joues.chapitres, L = etat.joues.lettres.length;
+  if (!L) return 0;
+  let j = 0;
+  while (j + 1 < L && c[j + 1] <= k) j++;
+  return j + Math.min(1, Math.max(0, (k - c[j]) / Math.max(1, c[j + 1] - c[j])));
 }
 
 // Un autre sens : le film reprend à son début dans le nouvel ordre.
 function changeSensBanc(sens) {
+  const recalcule = (sens === 'autrement') !== (etat.sens === 'autrement');
   etat.sens = sens;
   $('s-sens').value = sens;
+  metsAJourDenoue();
+  if (recalcule && etat.mot) { etat.reprise = null; lance(etat.mot); return; }
   if (!etat.calcul || $('etat-calcul').querySelector('progress')) return;   // pas encore de film : le sens servira à sa fin
   arrete();
   appliqueSensBanc();
@@ -778,14 +816,28 @@ function changeSensBanc(sens) {
 
 // Les images d'un export, dans l'ordre du sens et avec ses pauses (une image répétée par pause : longue sur le méandre complet, courte sur
 // l'identité), comme l'export de la page.
-function sequenceDExport() {
+function sequenceDExport() { return sequenceEtPositions().images; }
+
+// La même séquence, avec pour chaque image sa position dans l'ordre joué (pour le défilement des générateurs de la mosaïque).
+function sequenceEtPositions() {
   const calcul = etat.calcul || etat.images;
   const ordre = etat.ordre || calcul.map((_, i) => i);
-  return programmeDuFilm(ordre, calcul.length, Math.round(1000 / etat.ips)).map((p) => calcul[p.i]);
+  const ms = Math.round(1000 / etat.ips), n = calcul.length;
+  const images = [], positions = [];
+  ordre.forEach((i, p) => {
+    const fois = i === n - 1 ? Math.max(1, Math.round(1500 / ms)) : i === 0 ? Math.max(1, Math.round(500 / ms)) : 1;
+    for (let r = 0; r < fois; r++) { images.push(calcul[i]); positions.push(positionDeLettre(p)); }
+  });
+  return { images, positions };
 }
 
 function termine(message, secondes) {
   etat.calcul = etat.images;
+  if (!etat.composite) {   // un film ordinaire : ses lettres sont celles du mot, ses débuts de lettre ceux que donne OCaml (image 0)
+    etat.lettresCalcul = etat.mot.slice();
+    const c = etat.calcul[0] && etat.calcul[0].chapitres;
+    etat.chapitresCalcul = c && c.length === etat.mot.length + 1 ? Array.from(c, Math.round) : null;
+  }
   appliqueSensBanc();
   etat.total = etat.images.length;
   etat.vue = calculeVue(etat.images);
@@ -1293,7 +1345,7 @@ function lance(mot) {
   if (etat.travailleur) etat.travailleur.terminate();
   arreteTemoin();
   arrete();
-  etat.mot = mot; etat.images = []; etat.total = 0; etat.k = 0; etat.vue = null; etat.calcul = null; etat.ordre = null;
+  etat.mot = mot; etat.images = []; etat.total = 0; etat.k = 0; etat.vue = null; etat.calcul = null; etat.ordre = null; etat.composite = null;
   efface();
   $('commandes').hidden = true;
   $('curseurs').hidden = etat.film !== 'curseurs';
@@ -1310,11 +1362,61 @@ function lance(mot) {
     chargePrecalcule(mot, sorte).then((ok) => { if (!ok) { $('c-raccord-maillage').checked = true; choisitRaccord('maillage', false); calcule(mot); } });
     return;
   }
+  if (etat.sens === 'autrement') { calculeAutrement(mot); return; }
   calcule(mot);
 }
 
-function calcule(mot) {
-  $('etat-calcul').innerHTML = '<progress max="1" value="0"></progress><span>calcul…</span>';
+// « Dénouer autrement, puis renouer » : le film de v⁻¹ (la même tresse que w) joué à l'envers part du méandre de w et le défait par les
+// mouvements de v ; puis le film de w le renoue. Deux calculs, l'un après l'autre ; on les raccorde à l'identité (la première image du film
+// de w, la même que la dernière du film retourné, n'est pas répétée).
+function calculeAutrement(w) {
+  metsAJourDenoue();
+  const v = etat.denoue;
+  if (!v || !w.length) { $('etat-calcul').innerHTML = '<span class="ko">pas de mot qui dénoue : écris-en un (la même tresse que w⁻¹)</span>'; return; }
+  const t0 = performance.now();
+  calcule(inverseDuMot(v), (A, dA) => {
+    if (dA.erreur || A.length < 2) { $('etat-calcul').innerHTML = `<span class="ko">film de v⁻¹ : ${dA.message || 'indisponible'}</span>`; return; }
+    calcule(w, (B, dB) => {
+      if (dB.erreur || B.length < 2) { $('etat-calcul').innerHTML = `<span class="ko">film de w : ${dB.message || 'indisponible'}</span>`; return; }
+      const nA = A.length;
+      const cA = A[0].chapitres ? Array.from(A[0].chapitres, Math.round) : null, cB = B[0].chapitres ? Array.from(B[0].chapitres, Math.round) : null;
+      etat.images = A.slice().reverse().concat(B.slice(1));
+      etat.lettresCalcul = v.concat(w);
+      // les débuts de lettre : ceux de v⁻¹ retournés (ses lettres, jouées à l'envers, sont celles de v), puis ceux de w décalés
+      etat.chapitresCalcul = cA && cB && cA.length === v.length + 1 && cB.length === w.length + 1
+        ? cA.map((c) => nA - 1 - c).reverse().concat(cB.slice(1).map((c) => nA - 1 + c)) : null;
+      etat.composite = { v, w, nA };
+      termine([dA.message, dB.message].filter(Boolean).join(' ; '), (performance.now() - t0) / 1000);
+    }, 'film de w');
+  }, 'film de v⁻¹');
+}
+
+// Les candidats pour v (programme.js, vérifiés par l'action sur F_n dans la bibliothèque chargée par la page) et le champ « mot qui dénoue ».
+function metsAJourDenoue() {
+  const ligne = $('ligne-denoue');
+  ligne.hidden = etat.sens !== 'autrement';
+  if (etat.sens !== 'autrement' || !etat.mot || !etat.mot.length || typeof ardoise === 'undefined') return;
+  const w = etat.mot, cible = JSON.stringify(ardoise.analyse(inverseDuMot(w)));
+  const memeTresse = (v) => JSON.stringify(ardoise.analyse(v)) === cible;
+  if (etat.motDesCandidats !== w.join(' ')) {
+    etat.motDesCandidats = w.join(' ');
+    const cand = motsQuiDenouentAutrement(w, memeTresse, 3);
+    $('s-denoue').innerHTML = cand.map((v) => `<option value="${v.join(' ')}">${v.map(nomLettre).join('')}</option>`).join('');
+    const champ = $('c-denoue');
+    const demande = new URLSearchParams(location.search).get('denoue');
+    if (!champ.dataset.touche) champ.value = demande && etat.premierDenoue !== false ? demande : (cand[0] ? cand[0].join(' ') : '');
+    etat.premierDenoue = false;
+  }
+  const r = lisMot($('c-denoue').value);
+  const ok = !r.erreur && r.mot.length && memeTresse(r.mot);
+  etat.denoue = ok ? r.mot : null;
+  $('note-denoue').textContent = ok ? `${r.mot.map(nomLettre).join('')} : la même tresse que w⁻¹ ✓` : 'ce mot n\'est pas la même tresse que w⁻¹';
+}
+
+// rendu(images, fin) : appelé à la fin avec les images, au lieu de les montrer (deux films enchaînés) ; libelle : ce qui se calcule.
+function calcule(mot, rendu = null, libelle = 'calcul') {
+  $('etat-calcul').innerHTML = `<progress max="1" value="0"></progress><span>${libelle}…</span>`;
+  const recues = rendu ? [] : etat.images;
   const t0 = performance.now();   // le chronomètre du calcul du film
   let w;
   // ?v= : toujours la version du disque (le banc change souvent), pas celle du cache du navigateur
@@ -1327,13 +1429,15 @@ function calcule(mot) {
   w.onmessage = (e) => {
     const d = e.data;
     if (d.type === 'image') {
-      etat.images.push(d.image);
-      etat.total = d.total;
+      recues.push(d.image);
+      if (!rendu) etat.total = d.total;
       const barre = $('etat-calcul').querySelector('progress');
       // les suffixes animés : le nombre d'images n'est connu qu'à la fin, la progression se compte en lettres
       const frac = etat.film === 'suffixes_anime' && d.image.lettre !== undefined ? (d.image.lettre - 1 + d.image.pas / Math.max(1, d.image.nb)) / etat.mot.length : (d.k + 1) / d.total;
-      if (barre) { barre.value = Math.max(0, Math.min(1, frac)); $('etat-calcul').querySelector('span').textContent = `calcul : ${Math.round(100 * Math.max(0, Math.min(1, frac)))} % (${duree((performance.now() - t0) / 1000)})`; }
-      if (d.k === 0) { etat.vue = null; dessine(0); }
+      if (barre) { barre.value = Math.max(0, Math.min(1, frac)); $('etat-calcul').querySelector('span').textContent = `${libelle} : ${Math.round(100 * Math.max(0, Math.min(1, frac)))} % (${duree((performance.now() - t0) / 1000)})`; }
+      if (d.k === 0 && !rendu) { etat.vue = null; dessine(0); }
+    } else if (d.type === 'fini' && rendu) {
+      rendu(recues, d);
     } else if (d.type === 'fini') {
       if (d.erreur || etat.images.length < 2) { $('etat-calcul').innerHTML = `<span class="ko">${d.message || 'film indisponible'}</span>`; return; }
       termine(d.message, (performance.now() - t0) / 1000);
@@ -1401,9 +1505,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; }
     if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=ascii|pixels|mosaique|pointillisme|feutre|laine
     // ?sens=… (sinon : dénouer-nouer pour les styles artistiques, nouer sinon) ; ?format=vertical ; ?codec=av1
-    if (SENS.includes(q.get('sens'))) { etat.sens = q.get('sens'); etat.sensChoisi = true; } else etat.sens = etat.style === 'classique' ? 'nouer' : 'denouer-nouer';
+    if (SENS.includes(q.get('sens')) || q.get('sens') === 'autrement') { etat.sens = q.get('sens'); etat.sensChoisi = true; } else etat.sens = etat.style === 'classique' ? 'nouer' : 'denouer-nouer';
     $('s-sens').value = etat.sens;
     if (q.get('format') === 'vertical') { etat.format = 'vertical'; $('s-format').value = 'vertical'; }
+    if (q.get('titre') !== null) { etat.titre = q.get('titre'); $('c-titre').value = etat.titre; }   // ?titre=… : le titre de la mosaïque
     if (q.get('codec') === 'av1') { etat.codec = 'av1'; $('s-codec').value = 'av1'; }
     if (q.get('jeu') === 'traits') { etat.jeu = 'traits'; $('s-jeu').value = 'traits'; }
     if (['fin', 'gros'].includes(q.get('grain'))) { etat.grain = q.get('grain'); $('s-grain').value = etat.grain; } }

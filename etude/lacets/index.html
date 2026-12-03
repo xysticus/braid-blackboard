@@ -61,8 +61,16 @@
       <label title="images par seconde à la lecture">ips
         <select id="vitesse"><option>2</option><option>5</option><option>12</option><option selected>25</option><option>50</option></select></label>
       <label title="le sens de lecture du film (programme.js) : nouer (tel qu'il est calculé), dénouer (à l'envers : la tresse inverse agissant sur le méandre complet), et les deux boucles ; rien n'est recalculé. Défaut : dénouer-nouer pour les styles artistiques, nouer sinon">sens
-        <select id="s-sens"><option value="nouer">nouer</option><option value="denouer">dénouer</option><option value="nouer-denouer">nouer-dénouer</option><option value="denouer-nouer">dénouer-nouer</option></select></label>
+        <select id="s-sens"><option value="nouer">nouer</option><option value="denouer">dénouer</option><option value="nouer-denouer">nouer-dénouer</option><option value="denouer-nouer">dénouer-nouer</option><option value="autrement">dénouer autrement, puis renouer</option></select></label>
       <span id="compte-tangentes"></span>
+    </div>
+    <div id="ligne-denoue" class="reglages" hidden>
+      <strong>Dénouer autrement, puis renouer</strong>
+      <label title="un mot v de la même tresse que w⁻¹, écrit autrement : il défait le méandre complet de w par d'autres mouvements, puis w le renoue ; le film est celui de v⁻¹ joué à l'envers, suivi de celui de w">mot qui dénoue
+        <input id="c-denoue" type="text" size="28" spellcheck="false" autocomplete="off"></label>
+      <label title="des mots de la même tresse que w⁻¹, de deux lettres de plus, trouvés par réécriture avec les relations de tresse (pas de simples échanges de lettres éloignées)">candidats
+        <select id="s-denoue"></select></label>
+      <span id="note-denoue" class="aide"></span>
     </div>
     <div class="groupes">
       <fieldset class="groupe">
@@ -79,7 +87,9 @@
         <label title="ASCII art : les caractères - | / \ . ' + seulement, ou les traits Unicode aux coins arrondis">caractères
           <select id="s-jeu"><option value="ascii" selected>ASCII</option><option value="traits">traits Unicode</option></select></label>
         <label title="ASCII art et pixel art : la taille des caractères ou des pixels">grain
-          <select id="s-grain"><option value="fin">fin</option><option value="moyen" selected>moyen</option><option value="gros">gros</option></select></label>
+          <select id="s-grain"><option value="fin">fin</option><option value="moyen" selected>moyen</option><option value="gros">gros</option><option value="tresgros">très gros</option></select></label>
+        <label title="mosaïque, format vertical : le titre écrit en tesselles en haut, entre les deux frises de grecques">titre
+          <input id="c-titre" type="text" size="16" value="Mosaïque" spellcheck="false" autocomplete="off"></label>
         <label title="exports GIF et MP4 : un carré, ou le format vertical des réseaux sociaux (1080 × 1920), recadré et zoomé au mieux sur tout le film">format
           <select id="s-format"><option value="carre" selected>carré</option><option value="vertical">vertical, recadré</option></select></label>
         <label title="exports MP4 : H.264 (Instagram, la plupart des lecteurs) ou AV1 (plus léger)">codec
@@ -177,6 +187,7 @@
 </footer>
 
 <script>document.write('<script src="../../web/programme.js?v=' + window.versionBanc + '"><\/script>');</script>
+<script>document.write('<script src="../../web/ardoise_lib.js?v=' + window.versionBanc + '"><\/script>');</script>
 <script>document.write('<script src="../../web/mp4.js?v=' + window.versionBanc + '"><\/script>');</script>
 <script>document.write('<script src="gif.js?v=' + window.versionBanc + '"><\/script>');</script>
 <script>document.write('<script src="styles.js?v=' + window.versionBanc + '"><\/script>');</script>

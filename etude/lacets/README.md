@@ -484,3 +484,19 @@ sapin, bleu pétrole, prune, vieux rose, écru, gris). Les trous sont des éping
 bouton de nacre à quatre trous. Même écarteur (unité 2 px, R = 5,75 unités) : la laine, poils et duvet compris, reste à plus d'un pixel de la
 tête d'épingle ; tout s'affine pour le film entier si deux trous passent trop près (facteur (0,391 q − 1,2) / 7,55 pour une distance q).
 Vérifié par le calcul sur quatre mots et trois films : aucun contact. Environ 29 ms par image dans Firefox.
+
+**Dénouer autrement, puis renouer ; la mosaïque en vertical** (2026-12-03, demande de l'utilisateur, `../../etude_film_denoue.md`). Menu
+« sens » du banc : *dénouer autrement, puis renouer* (`?sens=autrement`). On part du méandre complet de w, un mot v de la même tresse que
+w⁻¹, écrit autrement, le défait par d'autres mouvements, puis w le renoue : deux films calculés l'un après l'autre (`calculeAutrement`), celui
+de v⁻¹ (la même tresse que w : il part du méandre de w) joué à l'envers, puis celui de w, raccordés à l'identité ; dans les lacets conformes,
+la dernière image est la première, le film boucle sans couture. Champ « mot qui dénoue » (`?denoue=…`, vérifié : même action sur F_n que w⁻¹,
+par `ardoise.analyse`, la bibliothèque étant aussi chargée par la page) et menu de trois candidats, trouvés par réécriture avec les relations
+de tresse (`motsQuiDenouentAutrement` de `web/programme.js` : parcours en largeur, mots de |w| + 2 lettres, pas de simples échanges de lettres
+éloignées, un par classe de commutation ; moins de 2 ms par mot). Pour `1 -2 1 4 -3` : en 5 lettres, w⁻¹ n'a que ses réarrangements par
+commutation ; en 7, `-1 -2 3 2 3 -1 -4` (choisi par l'utilisateur), `-1 2 3 2 -3 -4 -1`, `-1 3 -1 -2 1 2 -4` (recherche exhaustive), et les
+candidats du parcours, `1 3 -1 -4 -1 2 -1`, `-1 3 1 -4 -1 2 -1`, `-4 -3 4 3 -1 2 -1` ; le film : 577 images (337 + 240), 12 lettres jouées.
+Format vertical : la fenêtre montre l'aperçu de l'export (le cadre 9:16, bandes grises autour) ; la mosaïque y reçoit, dans la place libre,
+en haut le titre en tesselles (champ « titre » du groupe Style, `?titre=…`, « Mosaïque » par défaut ; une police à empattements rastérisée à
+une case par pixel, élargie de 25 %, avec une rangée de plus au-dessus et au-dessous : au moins 8 rangées, lisible en grain gros) entre deux
+frises de grecques, avec une marge au-dessus, en bas les générateurs joués qui défilent (la lettre en cours au milieu, en or) ; grain « très gros » (16 px pour la
+mosaïque, 12 pour le pixel art, 44 colonnes pour l'ASCII art).
