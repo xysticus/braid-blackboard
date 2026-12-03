@@ -539,7 +539,12 @@ const Styles = (() => {
       t.lettres.forEach((k, j) => {
         const x = cols / 2 + (j + 0.5 - t.position) * pas;
         if (x < -pas || x > cols + pas) return;
-        texteEnTesselles(ctx, nom(k), x, yc, hl, j === courante ? ['#a8741c', '#b8842a'] : [MOSAIQUE.lacets[6], MOSAIQUE.lacets[2]], 300 + j * 17);
+        // la couleur du trou qui passe au-dessus pendant ce demi-tour (celle du lacet qui l'entoure) ; la lettre en cours soulignée d'or
+        const c = t.couleurs && t.couleurs[j] !== undefined ? MOSAIQUE.lacets[t.couleurs[j] % MOSAIQUE.lacets.length] : MOSAIQUE.lacets[6];
+        const largeur = texteEnTesselles(ctx, nom(k), x, yc, hl, [c], 300 + j * 17);
+        if (j === courante) for (let i = Math.round(x - largeur / 2); i < Math.round(x + largeur / 2); i++) {
+          tesselle(ctx, i + 0.5, Math.round(yc + 0.85 * hl) + 0.5, 0, 0.86, nuances('#b8842a')[Math.floor(alea(i, 77) * 7)], i, 811);
+        }
       });
     }
   }
@@ -1036,7 +1041,7 @@ const Styles = (() => {
         if (k === 0 || images[programme[k]] !== images[programme[k - 1]]) {   // une image répétée n'est pas redessinée
           const e = W / rect.l;
           ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
-          const ticker = opts.positions ? { lettres: opts.lettresJouees || [], position: opts.positions[programme[k]] } : null;   // les générateurs qui défilent
+          const ticker = opts.positions ? { lettres: opts.lettresJouees || [], couleurs: opts.couleursJouees || [], position: opts.positions[programme[k]] } : null;   // les générateurs qui défilent
           dessine(ctx, images[programme[k]], style, vue, { ...opts, images, rect, ticker });
         }
         const cadre = new VideoFrame(toile, { timestamp: temps, duration: duree * 1000 });

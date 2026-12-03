@@ -378,7 +378,7 @@ function dessine(k) {
     const raison = Styles.empechement(etat.style, image, etat.mot);
     $('note-style').textContent = raison ? raison + ' (dessin classique)' : '';
     if (!raison) {
-      const o = { jeu: etat.jeu, grain: etat.grain, images: etat.images, titre: etat.titre, ticker: { lettres: etat.joues.lettres, position: positionDeLettre(k) } };
+      const o = { jeu: etat.jeu, grain: etat.grain, images: etat.images, titre: etat.titre, ticker: { lettres: etat.joues.lettres, couleurs: etat.joues.couleurs, position: positionDeLettre(k) } };
       if (etat.format === 'vertical') {   // l'aperçu de l'export vertical : le cadre 9:16 au milieu de la fenêtre, bandes grises autour
         const r = Styles.rectangleVertical(etat.calcul || etat.images), sv = 800 / r.h, ox = (800 - r.l * sv) / 2;
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#3a3d44'; ctx.fillRect(0, 0, toile.width, toile.height);
@@ -641,7 +641,7 @@ function brancheCommandes() {
       const titre = etat.composite ? (etat.composite.v.concat(etat.composite.w)).map(nomLettre).join('') : titreDuSens(etat.mot, etat.sens, (m) => m.map(nomLettre).join(''));
       const seq = sequenceEtPositions();
       const blob = await Styles.mp4(seq.images, etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical', codec: etat.codec, programme: true,
-        bandeaux: etat.format === 'vertical', titre: etat.titre, lettresJouees: etat.joues.lettres, positions: seq.positions,
+        bandeaux: etat.format === 'vertical', titre: etat.titre, lettresJouees: etat.joues.lettres, couleursJouees: etat.joues.couleurs, positions: seq.positions,
         commentaire: `Ardoise à tresse, banc d'essai : ${titre} (${nom})` }, etat.ips, (k, n) => {
         $('note-style').textContent = `MP4 : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
@@ -788,6 +788,28 @@ function appliqueSensBanc() {
   etat.images = etat.ordre.map((i) => etat.calcul[i]);
   etat.total = etat.images.length;
   etat.joues = etat.chapitresCalcul ? lettresJouees(etat.ordre, etat.chapitresCalcul, etat.lettresCalcul) : { lettres: [], chapitres: [] };
+  etat.joues.couleurs = couleursDesGenerateurs();
+}
+
+// Pour chaque lettre jouée σᵢ^ε, le lacet (son indice, donc sa couleur) dont la pointe entoure le trou qui passe au-dessus pendant le
+// demi-tour : σᵢ fait tourner la paire dans le sens horaire à l'écran (y vers le bas), le trou de gauche (place i) passe au-dessus ; σᵢ⁻¹,
+// celui de droite (place i + 1). L'état avant la lettre est la tresse du départ du film suivie des lettres déjà jouées ; dans cet état,
+// l'image du générateur x_j est un conjugué u x_m u⁻¹ : la lettre du milieu m est la place du trou qu'entoure la pointe du lacet j.
+function couleursDesGenerateurs() {
+  const L = etat.joues.lettres;
+  if (!L.length || typeof ardoise === 'undefined') return [];
+  const depart = etat.composite ? etat.composite.w : ['denouer', 'denouer-nouer'].includes(etat.sens) ? etat.mot : [];
+  const couleurs = [];
+  let tresse = depart.slice();
+  for (const k of L) {
+    const r = tresse.length ? ardoise.analyse(tresse) : null;
+    const places = r && !r.erreur ? r.fn.map((m) => m[(m.length - 1) >> 1]) : [];
+    const dessus = k > 0 ? Math.abs(k) : Math.abs(k) + 1;
+    const j = places.indexOf(dessus);
+    couleurs.push(j >= 0 ? j : dessus - 1);   // un trou que la tresse n'a jamais déplacé : le lacet de même numéro
+    tresse = tresse.concat([k]);
+  }
+  return couleurs;
 }
 
 // La position (réelle) de la lettre jouée à la position k du film : j + la fraction déjà faite de la lettre j (le défilement des générateurs).

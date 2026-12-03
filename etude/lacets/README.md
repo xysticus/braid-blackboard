@@ -498,5 +498,7 @@ candidats du parcours, `1 3 -1 -4 -1 2 -1`, `-1 3 1 -4 -1 2 -1`, `-4 -3 4 3 -1 2
 Format vertical : la fenêtre montre l'aperçu de l'export (le cadre 9:16, bandes grises autour) ; la mosaïque y reçoit, dans la place libre,
 en haut le titre en tesselles (champ « titre » du groupe Style, `?titre=…`, « Mosaïque » par défaut ; une police à empattements rastérisée à
 une case par pixel, élargie de 25 %, avec une rangée de plus au-dessus et au-dessous : au moins 8 rangées, lisible en grain gros) entre deux
-frises de grecques desserrées d'une tesselle autour du texte (l'ensemble remonté de 2 tesselles, le méandre descendu de 4 : il se dégage du titre), en bas les générateurs joués qui défilent (la lettre en cours au milieu, en or) ; grain « très gros » (16 px pour la
+frises de grecques desserrées d'une tesselle autour du texte (l'ensemble remonté de 2 tesselles, le méandre descendu de 4 : il se dégage du titre), en bas les générateurs joués qui défilent (la lettre en cours au milieu, soulignée d'or ; chaque générateur de la couleur du trou qui passe
+au-dessus pendant son demi-tour, c'est-à-dire du lacet dont la pointe entoure ce trou : à gauche pour σᵢ, qui tourne dans le sens horaire à l'écran, à
+droite pour σᵢ⁻¹ ; la place du trou d'un lacet est la lettre du milieu de l'image de son générateur, `couleursDesGenerateurs` dans `etude.js`) ; grain « très gros » (16 px pour la
 mosaïque, 12 pour le pixel art, 44 colonnes pour l'ASCII art).
