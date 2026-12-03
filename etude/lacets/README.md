@@ -568,3 +568,20 @@ trous se croisent de près).
 Le cache de `traitsEcartes` (les 16 dernières images) évite de recalculer les huit images de la traînée à chaque image. Vérifié par le calcul sur trois
 films et les quatre grains : la plus petite marge entre un lacet et un trou reste d'au moins 1,8 px (la vannerie réduit sa taille pour tout le film,
 aux gros grains, quand deux trous se croisent de près).
+
+**Deux styles de plus : vitrail et aquarelle** (2026-12-03, « fais-en deux autres » ; choisis dans la liste de `../../etude_idees_de_styles.md` pour leurs
+registres opposés, lumineux et sombre contre clair et translucide). `?style=vitrail|aquarelle` ; titres par défaut Vitrail et Aquarelle ; taille par le
+menu « grain » (le vitrail agrandit aussi ses losanges).
+- **Vitrail** : une verrière de losanges de verre profond (teinte, dégradé et reflet par losange) cernés de plomb, éclairée par derrière (un
+  dégradé chaud en haut, froid en bas) ; les lacets sont des bandes de verre coloré (rubis, cobalt, ambre, émeraude, améthyste, orange, turquoise,
+  rose) serties dans le plomb, avec un reflet, un filet sombre et des soudures brillantes ; les trous sont des rosaces (un cercle de plomb, six
+  pétales de verre qui tournent avec l'identité du trou, un cœur ambré), le clou un cabochon de verre ambré dans sa sertissure ; titre en verre
+  ambré sur un panneau de plomb, décor en rangée de petits losanges de verre, générateurs en verre de la couleur du lacet, un losange sous le
+  générateur en cours.
+- **Aquarelle** : un papier à grain (bruit fin et fibres, auréoles d'eau à peine visibles, éclaboussures près des bords) ; chaque lacet est un lavis
+  translucide en multiplication : une fleur d'eau très pâle, le lavis d'un seul trait, de longues retouches plus étroites et plus pâles qui font
+  varier l'intensité, des bords plus sombres où le pigment s'accumule (la polyligne décalée, `decalePoly`) ; les trous sont des gouttes de pigment
+  foncé au bord plus dense et au reflet clair, le clou une tache de sépia ; titre et générateurs écrits au lavis (italique, deux passages décalés,
+  un trait de pigment), coups de pinceau ondulés pour les décors, un coup de pinceau sous le générateur en cours. Premier essai écarté : le lavis
+  par tronçons laissait des traits transverses visibles aux raccords, comme les barreaux d'une échelle.
+Vérifié par le calcul sur trois films et les quatre grains : la plus petite marge entre un lacet et un trou reste d'au moins 1,8 px.

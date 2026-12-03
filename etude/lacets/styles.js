@@ -14,7 +14,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 }, vitrail: { brins: 5, lettres: 14 }, aquarelle: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -2050,6 +2050,205 @@ const Styles = (() => {
     },
   };
 
+  // ------------------------------------------------------------ le vitrail
+
+  // Un vitrail : une verrière de losanges de verre profond cernés de plomb, éclairée par derrière ; les lacets sont des bandes de verre coloré
+  // (rubis, cobalt, ambre, émeraude, améthyste…) serties dans le plomb, avec un reflet et quelques soudures brillantes ; les trous sont des
+  // rosaces de verre, le clou un cabochon. Le titre et les générateurs sont en verre ambré ou coloré sur un panneau de plomb.
+  const VITRAIL = {
+    plomb: '#121214', lumiere: ['#fff1c9', '#d6e6ff'],
+    verres: ['#d8312f', '#2d63c8', '#f0b429', '#2f9e5a', '#8a3fb5', '#ee7a22', '#18a7b5', '#d94f8c'],
+    fond: ['#2b3d73', '#235a62', '#5b2a3d', '#6a561f', '#33305c', '#2c5240', '#4b3a6a'],
+  };
+  let verriereMemo = { cle: '', toile: null };
+  function verriere(rect, echelle, g) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle, g].join(',');
+    if (verriereMemo.cle === cle) return verriereMemo.toile;
+    const t = document.createElement('canvas'); t.width = Math.ceil(rect.l * echelle); t.height = Math.ceil(rect.h * echelle);
+    const c = t.getContext('2d');
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    const lum = c.createLinearGradient(rect.x0, rect.y0, rect.x0, rect.y0 + rect.h);
+    lum.addColorStop(0, VITRAIL.lumiere[0]); lum.addColorStop(1, VITRAIL.lumiere[1]);
+    c.fillStyle = lum; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    const w = 50 * g, h = 80 * g, losanges = [];
+    for (let j = Math.floor(rect.y0 / (h / 2)) - 1; j < Math.ceil((rect.y0 + rect.h) / (h / 2)) + 1; j++) {
+      for (let i = Math.floor(rect.x0 / w) - 1; i < Math.ceil((rect.x0 + rect.l) / w) + 1; i++) losanges.push([i * w + (((j % 2) + 2) % 2 ? w / 2 : 0), j * h / 2, i, j]);
+    }
+    const chemin = (x, y) => { c.beginPath(); c.moveTo(x, y - h / 2); c.lineTo(x + w / 2, y); c.lineTo(x, y + h / 2); c.lineTo(x - w / 2, y); c.closePath(); };
+    for (const [x, y, i, j] of losanges) {   // le verre : une teinte profonde, plus claire vers le haut gauche, avec un reflet
+      const col = nuances(VITRAIL.fond[Math.floor(alea(i, j + 700) * VITRAIL.fond.length)])[Math.floor(alea(j, i + 701) * 7)];
+      const gr = c.createRadialGradient(x - w * 0.12, y - h * 0.14, 1, x, y, h * 0.5);
+      gr.addColorStop(0, eclaircit(col, 0.34)); gr.addColorStop(1, fonce(col, 0.22));
+      c.globalAlpha = 0.94; c.fillStyle = gr; chemin(x, y); c.fill();
+      c.globalAlpha = 0.16; c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(x - w * 0.18, y - h * 0.3); c.lineTo(x - w * 0.02, y - h * 0.38); c.lineTo(x - w * 0.3, y - h * 0.1); c.closePath(); c.fill();
+    }
+    c.globalAlpha = 1; c.strokeStyle = VITRAIL.plomb; c.lineWidth = 3 * g; c.lineJoin = 'round';
+    for (const [x, y] of losanges) { chemin(x, y); c.stroke(); }   // le plomb
+    verriereMemo = { cle, toile: t };
+    return t;
+  }
+  function vitrail(ctx, image, rect, opts) {
+    const g = GRAIN_OBJETS[opts.grain] || 1, echelle = Math.max(1, ctx.getTransform().a), m = verriere(rect, echelle, g);
+    ctx.drawImage(m, rect.x0, rect.y0, m.width / echelle, m.height / echelle);
+    const T = traitsEcartes(image, rect, opts, 5.4, 3.5, 8), f = T.f;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const l of T.lacets) {   // le plomb, le verre, le reflet, des soudures
+      if (l.pts.length < 2) continue;
+      const c = VITRAIL.verres[l.idx % VITRAIL.verres.length];
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)'; ctx.lineWidth = 11 * f; ctx.save(); ctx.translate(0.8 * f, 1.3 * f); traceLigne(ctx, l.pts); ctx.restore();
+      ctx.strokeStyle = VITRAIL.plomb; ctx.lineWidth = 9.4 * f; traceLigne(ctx, l.pts);
+      ctx.strokeStyle = c; ctx.lineWidth = 6.2 * f; traceLigne(ctx, l.pts);
+      ctx.strokeStyle = fonce(c, 0.25); ctx.lineWidth = 2 * f; ctx.globalAlpha = 0.5; traceLigne(ctx, l.pts); ctx.globalAlpha = 1;
+      ctx.strokeStyle = eclaircit(c, 0.6); ctx.lineWidth = 1.5 * f; ctx.globalAlpha = 0.8; ctx.save(); ctx.translate(-0.9 * f, -0.9 * f); traceLigne(ctx, l.pts); ctx.restore(); ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(190, 195, 205, 0.55)';   // les soudures du plomb
+      for (const [x, y] of jalons(l.pts, 44 * f, 22 * f)) { ctx.beginPath(); ctx.ellipse(x, y, 2.2 * f, 1.5 * f, 0.5, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    for (const t of T.trous) {   // les rosaces : un cercle de plomb, six pétales de verre, un cœur
+      const r = t.r, n = 6, rot = t.id * 0.35;
+      ctx.fillStyle = VITRAIL.plomb; ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, 2 * Math.PI); ctx.fill();
+      for (let k = 0; k < n; k++) {
+        const a0 = rot + k * 2 * Math.PI / n + 0.1, a1 = rot + (k + 1) * 2 * Math.PI / n - 0.1;
+        ctx.fillStyle = VITRAIL.verres[(t.id + k) % VITRAIL.verres.length];
+        ctx.beginPath(); ctx.arc(t.x, t.y, 0.88 * r, a0, a1); ctx.arc(t.x, t.y, 0.36 * r, a1, a0, true); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = VITRAIL.plomb; ctx.beginPath(); ctx.arc(t.x, t.y, 0.3 * r, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = '#f0b429'; ctx.beginPath(); ctx.arc(t.x, t.y, 0.2 * r, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'; ctx.beginPath(); ctx.arc(t.x - 0.06 * r, t.y - 0.07 * r, 0.06 * r, 0, 2 * Math.PI); ctx.fill();
+    }
+    for (const [x, y] of T.clous) {   // le cabochon : un grain de verre ambré dans une sertissure de plomb
+      const r = 7.4 * f;
+      ctx.fillStyle = VITRAIL.plomb; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+      const gr = ctx.createRadialGradient(x - 0.3 * r, y - 0.35 * r, 0.1 * r, x, y, 0.78 * r);
+      gr.addColorStop(0, '#fff1b0'); gr.addColorStop(0.45, '#f0b429'); gr.addColorStop(1, '#a8650f');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 0.78 * r, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.restore();
+    return T.reduit;
+  }
+  function plaquePlomb(ctx, x0, y0, x1, y1) {
+    ctx.save(); ctx.fillStyle = 'rgba(18, 18, 22, 0.92)'; ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 6); else ctx.rect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fill(); ctx.strokeStyle = 'rgba(190, 195, 205, 0.4)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+  }
+  function verreTexte(ctx, texte, x, y, h, c, intensite) {   // des lettres de verre : un dégradé de la teinte, un trait sombre, un reflet
+    ctx.save(); ctx.font = `800 ${Math.round(h)}px Georgia, "DejaVu Serif", serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.globalAlpha = intensite;
+    const gr = ctx.createLinearGradient(x, y - h / 2, x, y + h / 2);
+    gr.addColorStop(0, eclaircit(c, 0.55)); gr.addColorStop(0.5, c); gr.addColorStop(1, fonce(c, 0.3));
+    ctx.fillStyle = gr; ctx.fillText(texte, x, y);
+    ctx.strokeStyle = fonce(c, 0.55); ctx.lineWidth = Math.max(1, h * 0.03); ctx.strokeText(texte, x, y);
+    ctx.restore();
+  }
+  HABILLAGES.vitrail = {
+    etire: 1.4,
+    fondTitre(ctx, P) { plaquePlomb(ctx, P.x0 - 6, P.titre.decorHaut - 10, P.x1 + 6, P.titre.decorBas + 10); },
+    fondTicker(ctx, P) { plaquePlomb(ctx, P.x0 - 6, P.ticker.cy - 1.2 * P.ticker.h, P.x1 + 6, P.ticker.cy + 1.55 * P.ticker.h); },
+    titre(ctx, texte, cx, cy, h) { verreTexte(ctx, texte, cx, cy, h, VITRAIL.verres[2], 1); },
+    decor(ctx, x0, x1, y) {   // une rangée de petits losanges de verre sur un filet de plomb
+      ctx.save(); ctx.strokeStyle = 'rgba(190, 195, 205, 0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+      for (let x = x0 + 8, k = 0; x <= x1 - 8; x += 16, k++) { ctx.fillStyle = VITRAIL.verres[k % VITRAIL.verres.length]; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 4.5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 4.5, y); ctx.closePath(); ctx.fill(); }
+      ctx.restore();
+    },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      verreTexte(ctx, texte, x, y, h, VITRAIL.verres[c % VITRAIL.verres.length], courante ? 1 : 0.6);
+      if (courante) { ctx.save(); ctx.fillStyle = VITRAIL.verres[c % VITRAIL.verres.length]; ctx.beginPath(); ctx.moveTo(x, y + h * 0.78); ctx.lineTo(x + h * 0.26, y + h * 0.98); ctx.lineTo(x, y + h * 1.18); ctx.lineTo(x - h * 0.26, y + h * 0.98); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    },
+  };
+
+  // ------------------------------------------------------------ l'aquarelle
+
+  // De l'aquarelle sur du papier à grain : chaque lacet est un lavis translucide (une fleur d'eau très pâle autour, des tronçons d'intensité
+  // un peu différente, un bord plus sombre où le pigment s'accumule) ; les lavis se superposent en multipliant leurs couleurs. Les trous sont
+  // des gouttes de pigment foncé au bord plus dense et au reflet clair, le clou une tache. Le titre et les générateurs sont écrits au lavis.
+  const AQUA = {
+    papier: '#f6efde', pigments: ['#d9453f', '#2f6fc0', '#e4a52a', '#3f9a62', '#8447a8', '#e8742c', '#2a9aa8', '#c8507f'],
+    gouttes: ['#3b3590', '#8c2f55', '#1f6652', '#8a5d12', '#5a2a78'],
+  };
+  let papierAquaMemo = { cle: '', toile: null };
+  function papierAquarelle(rect, echelle) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle].join(',');
+    if (papierAquaMemo.cle === cle) return papierAquaMemo.toile;
+    const L = Math.ceil(rect.l * echelle), H = Math.ceil(rect.h * echelle);
+    const t = document.createElement('canvas'); t.width = L; t.height = H;
+    const c = t.getContext('2d');
+    c.fillStyle = AQUA.papier; c.fillRect(0, 0, L, H);
+    const im = c.getImageData(0, 0, L, H), d = im.data;   // le grain du papier : un bruit fin et des fibres plus larges
+    for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) {
+      const v = (alea(x, y) - 0.5) * 11 + (alea(x >> 2, (y >> 2) + 4000) - 0.5) * 7 + (alea(x >> 4, (y >> 4) + 8000) - 0.5) * 5, k = 4 * (y * L + x);
+      d[k] += v; d[k + 1] += v; d[k + 2] += v * 1.1;
+    }
+    c.putImageData(im, 0, 0);
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    for (let k = 0; k < 7; k++) {   // de grandes auréoles d'eau, à peine visibles
+      const x = rect.x0 + alea(k, 71) * rect.l, y = rect.y0 + alea(k, 72) * rect.h, r = (40 + alea(k, 73) * 90);
+      const g = c.createRadialGradient(x, y, r * 0.6, x, y, r); g.addColorStop(0, 'rgba(150, 120, 70, 0)'); g.addColorStop(0.9, 'rgba(150, 120, 70, 0.05)'); g.addColorStop(1, 'rgba(150, 120, 70, 0)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill();
+    }
+    for (let k = 0; k < 46; k++) {   // des éclaboussures près des bords
+      const bord = alea(k, 74) < 0.5, x = rect.x0 + (bord ? (alea(k, 75) < 0.5 ? alea(k, 76) * 0.12 : 1 - alea(k, 76) * 0.12) : alea(k, 77)) * rect.l, y = rect.y0 + alea(k, 78) * rect.h;
+      c.globalAlpha = 0.18 + 0.18 * alea(k, 79); c.fillStyle = AQUA.pigments[k % AQUA.pigments.length]; c.beginPath(); c.arc(x, y, 0.8 + alea(k, 80) * 2.4, 0, 2 * Math.PI); c.fill();
+    }
+    c.globalAlpha = 1;
+    papierAquaMemo = { cle, toile: t };
+    return t;
+  }
+  function aquarelle(ctx, image, rect, opts) {
+    const echelle = Math.max(1, ctx.getTransform().a), p = papierAquarelle(rect, echelle);
+    ctx.drawImage(p, rect.x0, rect.y0, p.width / echelle, p.height / echelle);
+    const T = traitsEcartes(image, rect, opts, 4.6, 3, 7.5), f = T.f;
+    ctx.save(); ctx.lineJoin = 'round'; ctx.globalCompositeOperation = 'multiply';
+    for (const l of T.lacets) {
+      if (l.pts.length < 3) continue;
+      const c = AQUA.pigments[l.idx % AQUA.pigments.length];
+      ctx.lineCap = 'round'; ctx.strokeStyle = c; ctx.globalAlpha = 0.07; ctx.lineWidth = 15 * f; traceLigne(ctx, l.pts, 2);   // la fleur d'eau
+      ctx.lineCap = 'round'; ctx.lineWidth = 7.4 * f; ctx.strokeStyle = c; ctx.globalAlpha = 0.33; traceLigne(ctx, l.pts);   // le lavis, d'un seul trait
+      // l'intensité varie : de longues retouches plus étroites et plus pâles, de longueurs et de places différentes (pas de raccord visible)
+      ctx.lineWidth = 5.6 * f;
+      for (let k = 0; k < 5; k++) {
+        const n = l.pts.length, debut = Math.floor(alea(k, l.idx + 60) * n * 0.8), long = Math.floor((0.12 + 0.28 * alea(k, l.idx + 61)) * n);
+        ctx.strokeStyle = nuances(c)[Math.floor(alea(k, l.idx + 62) * 7)]; ctx.globalAlpha = 0.1 + 0.06 * alea(k, l.idx + 63);
+        traceLigne(ctx, l.pts.slice(debut, Math.min(n, debut + long)));
+      }
+      ctx.strokeStyle = fonce(c, 0.35); ctx.lineWidth = 1.2 * f; ctx.globalAlpha = 0.4; ctx.lineCap = 'round';   // les bords, où le pigment s'accumule
+      for (const d of [-3.5 * f, 3.5 * f]) traceLigne(ctx, decalePoly(l.pts, d), 2);
+    }
+    ctx.globalAlpha = 1;
+    for (const t of T.trous) {   // les gouttes : un pigment foncé, un bord plus dense, un reflet clair
+      const c = AQUA.gouttes[t.id % AQUA.gouttes.length];
+      ctx.globalAlpha = 0.12; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(t.x, t.y, 1.35 * t.r, 0, 2 * Math.PI); ctx.fill();
+      const g = ctx.createRadialGradient(t.x, t.y, 0.2 * t.r, t.x, t.y, t.r); g.addColorStop(0, hexAlpha(c, 0.55)); g.addColorStop(0.8, hexAlpha(c, 0.75)); g.addColorStop(1, hexAlpha(fonce(c, 0.35), 0.95));
+      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(255, 255, 255, 0.75)'; ctx.beginPath(); ctx.ellipse(t.x - 0.34 * t.r, t.y - 0.38 * t.r, 0.22 * t.r, 0.14 * t.r, -0.6, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalCompositeOperation = 'multiply';
+    }
+    for (const [x, y] of T.clous) {   // une tache de sépia : des disques qui se recouvrent
+      ctx.fillStyle = '#5b3a22';
+      for (let k = 0; k < 9; k++) { ctx.globalAlpha = 0.16; ctx.beginPath(); ctx.arc(x + (alea(k, 91) - 0.5) * 7 * f, y + (alea(k, 92) - 0.5) * 7 * f, (2.4 + alea(k, 93) * 3.4) * f, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    ctx.restore();
+    return T.reduit;
+  }
+  const hexAlpha = (c, a) => { const v = hexa(c); return `rgba(${v[0]}, ${v[1]}, ${v[2]}, ${a})`; };
+  function lavisTexte(ctx, texte, x, y, h, c, intensite) {   // des lettres au lavis : deux passages un peu décalés, un trait de pigment
+    ctx.save(); ctx.font = `italic 700 ${Math.round(h)}px Georgia, "DejaVu Serif", serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.5 * intensite; ctx.fillStyle = c; ctx.fillText(texte, x, y);
+    ctx.globalAlpha = 0.32 * intensite; ctx.fillStyle = nuances(c)[2]; ctx.fillText(texte, x + h * 0.035, y + h * 0.03);
+    ctx.globalAlpha = 0.3 * intensite; ctx.strokeStyle = fonce(c, 0.4); ctx.lineWidth = Math.max(0.8, h * 0.018); ctx.strokeText(texte, x, y);
+    ctx.restore();
+  }
+  function coupDePinceau(ctx, x0, x1, y, c, epaisseur, alpha, graine) {
+    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.lineCap = 'round'; ctx.strokeStyle = c; ctx.globalAlpha = alpha; ctx.lineWidth = epaisseur;
+    ctx.beginPath(); for (let x = x0; x <= x1; x += 4) { const yy = y + Math.sin(x / 17 + graine) * 2.2 + (alea(x, graine) - 0.5) * 0.8; x === x0 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); } ctx.stroke(); ctx.restore();
+  }
+  HABILLAGES.aquarelle = {
+    etire: 1.3,
+    titre(ctx, texte, cx, cy, h) { lavisTexte(ctx, texte, cx, cy, h, AQUA.pigments[1], 1); },
+    decor(ctx, x0, x1, y) { coupDePinceau(ctx, x0, x1, y, AQUA.pigments[6], 3.4, 0.4, 1); coupDePinceau(ctx, x0 + 14, x1 - 14, y + 2, AQUA.pigments[2], 1.8, 0.5, 4); },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      lavisTexte(ctx, texte, x, y, h, AQUA.pigments[c % AQUA.pigments.length], courante ? 1.25 : 0.8);
+      if (courante) coupDePinceau(ctx, x - h * 1.05, x + h * 1.05, y + h * 0.88, AQUA.pigments[c % AQUA.pigments.length], 3, 0.55, c);
+    },
+  };
+
   // ------------------------------------------------------------ l'entrée
 
   // Le style peut-il dessiner cette image de ce mot ? Rend null si oui, sinon la raison.
@@ -2057,7 +2256,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie', vitrail: 'vitrail', aquarelle: 'aquarelle' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -2079,6 +2278,8 @@ const Styles = (() => {
     else if (style === 'oscilloscope') { if (oscilloscope(ctx, image, rect, opts)) message = 'traces plus fines : deux trous se croisent de près dans ce film'; }
     else if (style === 'circuit') { if (circuit(ctx, image, rect, opts)) message = 'pistes plus fines : deux trous se croisent de près dans ce film'; }
     else if (style === 'vannerie') { if (vannerie(ctx, image, rect, opts)) message = 'tresses plus fines : deux trous se croisent de près dans ce film'; }
+    else if (style === 'vitrail') { if (vitrail(ctx, image, rect, opts)) message = 'bandes plus fines : deux trous se croisent de près dans ce film'; }
+    else if (style === 'aquarelle') { if (aquarelle(ctx, image, rect, opts)) message = 'lavis plus fins : deux trous se croisent de près dans ce film'; }
     if (opts.bandeaux && HABILLAGES[style]) bandeauxGeneriques(ctx, rect, opts, style);   // le titre et les générateurs, en format vertical
     return message;
   }

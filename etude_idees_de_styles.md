@@ -20,7 +20,7 @@ générateurs qui défilent en bas (couleur du lacet dont le trou passe au-dessu
 | Allumettes | allumettes bout à bout | la couleur du soufre | 2026-12-03 |
 | Collier de perles | perles | la couleur | 2026-12-03 |
 | Chaînettes en or | maillons | la teinte de l'or | 2026-12-03 |
-| Néon, oscilloscope, circuit imprimé, vannerie | voir ci-dessous | | 2026-12-03 |
+| Néon, oscilloscope, circuit imprimé, vannerie, vitrail, aquarelle | voir ci-dessous | | 2026-12-03 |
 
 Les voies ferrées (train tracks) ont été écartées comme style : leur calcul est gardé pour une représentation mathématique (`etude/lacets/voie_ferree.js`).
 
@@ -39,12 +39,15 @@ Les voies ferrées (train tracks) ont été écartées comme style : leur calcul
   olive, paille…) ; **les trous sont des trous dans la vannerie** (une ouverture sombre au bord d'osier effiloché), **le clou un clou en bois**
   (une cheville à tête ronde, ses cernes) ; titre en lanières d'osier, frise de tressage.
 
+- **Vitrail** : une verrière de losanges de verre profond cernés de plomb, éclairée par derrière ; les lacets sont des bandes de verre coloré serties
+  dans le plomb (reflet, soudures) ; trous en rosaces de verre, clou en cabochon ; titre en verre ambré sur un panneau de plomb.
+- **Aquarelle** : papier à grain, lavis translucides en multiplication (fleur d'eau, intensité qui varie, bords plus sombres où le pigment
+  s'accumule) ; trous en gouttes de pigment, clou en tache de sépia ; titre et générateurs écrits au lavis.
+
 ## Idées pas encore faites
 
 | Style | Le rendu | Les lacets se distinguent par | Trous et clou | Difficulté |
 |---|---|---|---|---|
-| **Vitrail** | bandes de verre coloré cernées de plomb noir, lumière derrière | la teinte du verre | trous en rosaces, clou en cabochon ; titre en lettres de plomb | moyenne |
-| **Aquarelle** | bandes translucides aux bords foncés (le pigment s'accumule), papier grenu, éclaboussures | la teinte | trous en gouttes, clou en tache | moyenne |
 | **Point de croix** | des X de fil sur une toile à trous réguliers | la couleur du fil | trous en œillets, clou en bouton ; titre brodé | facile (la grille du pixel art sert de base) |
 | **Light painting** | traces de lumière en pose longue, qui s'additionnent là où elles se croisent | la couleur de la lumière | trous en points d'accroche, clou en lampe | facile |
 | **Papier découpé** | bandes de papier superposées avec ombres portées, en couches | la couleur du papier | trous en œillets, clou en bouton-pression | moyenne |
