@@ -585,3 +585,10 @@ menu « grain » (le vitrail agrandit aussi ses losanges).
   un trait de pigment), coups de pinceau ondulés pour les décors, un coup de pinceau sous le générateur en cours. Premier essai écarté : le lavis
   par tronçons laissait des traits transverses visibles aux raccords, comme les barreaux d'une échelle.
 Vérifié par le calcul sur trois films et les quatre grains : la plus petite marge entre un lacet et un trou reste d'au moins 1,8 px.
+
+**L'afficheur à LED** (2026-12-03, un style facile ; `?style=led`, titre par défaut Afficheur, taille par le menu « grain » : 7 px par LED, 14 au grain
+« très gros »). Un panneau d'affichage : une grille de petites LED rondes éteintes sur fond noir (dessinée une fois par cadrage) ; les lacets allument
+les LED qu'ils traversent (une couleur par lacet, un halo, un cœur presque blanc), par le même écarteur et les mêmes cases que le pixel art ; les
+trous sont des LED éteintes cernées d'un anneau blanc, le clou une LED blanche ; titre, générateurs et décor (une rangée de LED en chenillard) écrits en
+points lumineux. Vérifié par le calcul sur trois films et trois tailles : aucune LED allumée ne touche un anneau (marge d'au moins 0,19 cellule) ; un
+premier anneau, trop grand, mordait de 0,11 cellule au gros grain avec des trous très proches : il laisse maintenant la place d'une LED entière.

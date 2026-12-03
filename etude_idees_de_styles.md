@@ -44,6 +44,9 @@ Les voies ferrées (train tracks) ont été écartées comme style : leur calcul
 - **Aquarelle** : papier à grain, lavis translucides en multiplication (fleur d'eau, intensité qui varie, bords plus sombres où le pigment
   s'accumule) ; trous en gouttes de pigment, clou en tache de sépia ; titre et générateurs écrits au lavis.
 
+- **Afficheur à LED** : une grille de LED rondes éteintes ; les lacets allument les LED qu'ils traversent (une couleur par lacet) ; trous en LED éteintes
+  cernées d'un anneau blanc, clou en LED blanche ; titre et générateurs en points lumineux.
+
 ## Idées pas encore faites
 
 | Style | Le rendu | Les lacets se distinguent par | Trous et clou | Difficulté |
@@ -51,7 +54,6 @@ Les voies ferrées (train tracks) ont été écartées comme style : leur calcul
 | **Point de croix** | des X de fil sur une toile à trous réguliers | la couleur du fil | trous en œillets, clou en bouton ; titre brodé | facile (la grille du pixel art sert de base) |
 | **Light painting** | traces de lumière en pose longue, qui s'additionnent là où elles se croisent | la couleur de la lumière | trous en points d'accroche, clou en lampe | facile |
 | **Papier découpé** | bandes de papier superposées avec ombres portées, en couches | la couleur du papier | trous en œillets, clou en bouton-pression | moyenne |
-| **Afficheur à LED** | des points lumineux ronds sur un panneau noir, le titre défile comme un panneau d'affichage | la couleur de la LED | trous en LED éteintes, clou en LED blanche | facile |
 | **Gravure à l'eau-forte** | traits hachurés à la plume, encre sépia sur papier crème | la hachure (comme les pointillés de la chambre à bulles) | trous en taches d'encre, clou en cartouche | moyenne |
 | **Tricot** | des mailles en V, rang après rang | la couleur de la laine | trous en boutonnières, clou en bouton | moyenne |
 | **Constellations** | étoiles reliées par des lignes fines sur un ciel de nuit | la forme de l'étoile et le trait | trous en étoiles brillantes, clou en pôle | facile |

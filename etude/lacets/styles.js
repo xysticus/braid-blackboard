@@ -14,7 +14,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 }, vitrail: { brins: 5, lettres: 14 }, aquarelle: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 }, vitrail: { brins: 5, lettres: 14 }, aquarelle: { brins: 5, lettres: 14 }, led: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -2249,6 +2249,80 @@ const Styles = (() => {
     },
   };
 
+  // ------------------------------------------------------------ l'afficheur à LED
+
+  // Un panneau d'affichage à LED : une grille de petites LED rondes éteintes, sur un fond noir ; les lacets allument les LED qu'ils traversent
+  // (une couleur par lacet, un halo) ; les trous sont des LED éteintes cernées d'un anneau blanc, le clou une LED blanche. Même écarteur que le
+  // pixel art (les cases allumées restent à plus de √2 case de l'anneau). Le titre et les générateurs sont écrits en points lumineux. La taille
+  // des LED suit le menu « grain ».
+  const LED = {
+    eteinte: '#1b1e24', anneau: '#0e1013',
+    couleurs: ['#ff3b30', '#34c759', '#0a84ff', '#ffd60a', '#ff9f0a', '#bf5af2', '#64d2ff', '#ff6fb5'],
+  };
+  let panneauMemo = { cle: '', toile: null };
+  function panneauLED(rect, echelle, u) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle, u].join(',');
+    if (panneauMemo.cle === cle) return panneauMemo.toile;
+    const t = document.createElement('canvas'); t.width = Math.ceil(rect.l * echelle); t.height = Math.ceil(rect.h * echelle);
+    const c = t.getContext('2d');
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    const g = c.createLinearGradient(rect.x0, rect.y0, rect.x0, rect.y0 + rect.h); g.addColorStop(0, '#0a0b0e'); g.addColorStop(1, '#050607');
+    c.fillStyle = g; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    for (let j = 0; j < Math.ceil(rect.h / u); j++) for (let i = 0; i < Math.ceil(rect.l / u); i++) {
+      const x = rect.x0 + (i + 0.5) * u, y = rect.y0 + (j + 0.5) * u;
+      c.fillStyle = LED.anneau; c.beginPath(); c.arc(x, y, 0.46 * u, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = LED.eteinte; c.beginPath(); c.arc(x, y, 0.36 * u, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = 'rgba(255, 255, 255, 0.06)'; c.beginPath(); c.arc(x - 0.1 * u, y - 0.1 * u, 0.11 * u, 0, 2 * Math.PI); c.fill();
+    }
+    panneauMemo = { cle, toile: t };
+    return t;
+  }
+  function allumeLED(ctx, x, y, u, c) {   // un halo, un corps, un cœur presque blanc
+    ctx.globalAlpha = 0.2; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 0.95 * u, 0, 2 * Math.PI); ctx.fill();
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, y, 0.38 * u, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = eclaircit(c, 0.7); ctx.beginPath(); ctx.arc(x - 0.04 * u, y - 0.04 * u, 0.17 * u, 0, 2 * Math.PI); ctx.fill();
+  }
+  function led(ctx, image, rect, opts) {
+    const u = 7 * (GRAIN_OBJETS[opts.grain] || 1), echelle = Math.max(1, ctx.getTransform().a), m = panneauLED(rect, echelle, u);
+    ctx.drawImage(m, rect.x0, rect.y0, m.width / echelle, m.height / echelle);
+    const cols = Math.ceil(rect.l / u), lignes = Math.ceil(rect.h / u);
+    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    const trous = paires(image.trous).map(([x, y]) => versGrille(x, y)), ecarte = ecarteur(trous, 3.8);
+    ctx.save();
+    image.lacets.forEach((p, n) => {
+      const c = LED.couleurs[(image.indices ? image.indices[n] : n) % LED.couleurs.length];
+      ctx.fillStyle = c;
+      for (const ch of chemins(Array.from(p), versGrille, ecarte, cols, lignes).map(sansCoins)) for (const [i, j] of ch) allumeLED(ctx, rect.x0 + (i + 0.5) * u, rect.y0 + (j + 0.5) * u, u, c);
+    });
+    trous.forEach(([gx, gy], i) => {   // la LED éteinte et son anneau blanc (plus petit quand deux trous se croisent de près)
+      const bord = Math.min(2.3, Math.max(0.3, ecarte.rayons[i] - 1.95)) * u, x = rect.x0 + gx * u, y = rect.y0 + gy * u;
+      ctx.globalAlpha = 0.9; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(x, y, bord, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = '#f2f2f2'; ctx.lineWidth = Math.max(1, 0.18 * u); ctx.beginPath(); ctx.arc(x, y, bord, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+    });
+    for (const [x, y] of paires(image.clou)) { ctx.fillStyle = '#ffffff'; allumeLED(ctx, x, y, u * 1.5, '#ffffff'); }
+    ctx.restore();
+    return false;
+  }
+  function ledTexte(ctx, texte, x, y, h, c, alpha) {   // du texte en points lumineux (une police à chasse fixe lue point par point)
+    const pas = Math.max(2.4, h / 9), m = masqueDeTexte(texte, h / pas, MONO, 1, 800);
+    ctx.save(); ctx.fillStyle = c;
+    for (let j = 0; j < m.h; j++) for (let i = 0; i < m.larg; i++) if (m.plein(i, j)) {
+      const px = x + (i - m.larg / 2) * pas, py = y + (j - m.h / 2) * pas;
+      ctx.globalAlpha = 0.2 * alpha; ctx.beginPath(); ctx.arc(px, py, 0.95 * pas, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(px, py, 0.4 * pas, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.restore();
+  }
+  HABILLAGES.led = {
+    etire: 1.25,
+    titre(ctx, texte, cx, cy, h) { ledTexte(ctx, texte, cx, cy, h, LED.couleurs[3], 1); },
+    decor(ctx, x0, x1, y) { for (let x = x0, k = 0; x <= x1; x += 8, k++) { ctx.fillStyle = LED.couleurs[k % LED.couleurs.length]; ctx.globalAlpha = k % 3 === 0 ? 1 : 0.4; ctx.beginPath(); ctx.arc(x, y, 2.1, 0, 2 * Math.PI); ctx.fill(); } ctx.globalAlpha = 1; },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      ledTexte(ctx, texte, x, y, h, LED.couleurs[c % LED.couleurs.length], courante ? 1 : 0.5);
+      if (courante) for (let xx = x - h * 1.1; xx <= x + h * 1.1; xx += 5) { ctx.fillStyle = LED.couleurs[c % LED.couleurs.length]; ctx.beginPath(); ctx.arc(xx, y + h * 0.95, 1.5, 0, 2 * Math.PI); ctx.fill(); }
+    },
+  };
+
   // ------------------------------------------------------------ l'entrée
 
   // Le style peut-il dessiner cette image de ce mot ? Rend null si oui, sinon la raison.
@@ -2256,7 +2330,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie', vitrail: 'vitrail', aquarelle: 'aquarelle' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie', vitrail: 'vitrail', aquarelle: 'aquarelle', led: 'afficheur à LED' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -2280,6 +2354,7 @@ const Styles = (() => {
     else if (style === 'vannerie') { if (vannerie(ctx, image, rect, opts)) message = 'tresses plus fines : deux trous se croisent de près dans ce film'; }
     else if (style === 'vitrail') { if (vitrail(ctx, image, rect, opts)) message = 'bandes plus fines : deux trous se croisent de près dans ce film'; }
     else if (style === 'aquarelle') { if (aquarelle(ctx, image, rect, opts)) message = 'lavis plus fins : deux trous se croisent de près dans ce film'; }
+    else if (style === 'led') led(ctx, image, rect, opts);
     if (opts.bandeaux && HABILLAGES[style]) bandeauxGeneriques(ctx, rect, opts, style);   // le titre et les générateurs, en format vertical
     return message;
   }
