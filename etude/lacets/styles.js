@@ -335,6 +335,7 @@ const Styles = (() => {
   };
   const TESSELLES = { fin: 5, moyen: 7, gros: 10, tresgros: 16 };
   const RAYON_MOSAIQUE = 2.2;
+  const DESCENTE_MEANDRE = 4;   // en format vertical : le méandre descendu de 4 tesselles sous le titre
 
   // un nombre pseudo-aléatoire stable dans [0, 1) pour deux entiers (les irrégularités ne changent pas d'une image à l'autre)
   const alea = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296; };
@@ -412,7 +413,9 @@ const Styles = (() => {
     ctx.translate(rect.x0, rect.y0); ctx.scale(u, u);   // on dessine en cases
     ctx.beginPath(); ctx.rect(0, 0, rect.l / u, rect.h / u); ctx.clip();   // rien hors du cadre (les générateurs qui défilent, dans l'aperçu vertical)
     ctx.drawImage(fond, 0, 0, fond.width / echelle, fond.height / echelle);
-    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    // en format vertical, le méandre descend de 4 tesselles (il se dégage du titre) ; les bandeaux en tiennent compte
+    const descente = opts.bandeaux && rect.contenu ? DESCENTE_MEANDRE : 0;
+    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u + descente];
     const trous = paires(image.trous).map(([x, y]) => versGrille(x, y));
     const ecarte = ecarteur(trous, RAYON_MOSAIQUE);
     const traits = image.lacets.map((p, i) => ({ i: image.indices ? image.indices[i] : i, pts: points(Array.from(p), versGrille, ecarte) }));
@@ -505,7 +508,8 @@ const Styles = (() => {
   }
 
   function bandeauxRomains(ctx, rect, opts, u, cols) {
-    const haut = (rect.contenu.y0 - rect.y0) / u, bas = (rect.y0 + rect.h - rect.contenu.y1) / u;   // la place libre, en cases
+    // la place libre, en cases (le méandre est descendu de DESCENTE_MEANDRE cases ; le titre garde la place qu'il avait avant)
+    const haut = (rect.contenu.y0 - rect.y0) / u, bas = (rect.y0 + rect.h - rect.contenu.y1) / u - DESCENTE_MEANDRE;
     const titre = opts.titre || 'Mosaïque';
     if (haut > 14) {
       // le bloc (frise, titre, frise) centré dans la place libre, avec au moins 4 cases de marge au-dessus de la frise du haut
@@ -514,16 +518,18 @@ const Styles = (() => {
       // de l'utilisateur : en grain gros, sans elles, le titre n'avait que 6 rangées et ne se lisait pas) ; jamais moins de 8 rangées
       const hl = Math.max(8, Math.min(22, (haut - marge - 16) / 2.1) + 2);
       const bloc = 16 + 1.9 * hl;
-      const yc = Math.max(marge, (haut - bloc) / 2) + 8 + 0.95 * hl;
+      // l'ensemble remonté de 2 tesselles, et les frises desserrées d'une tesselle autour du texte (demande de l'utilisateur : le méandre se
+      // dégage) ; la frise du haut garde au moins une tesselle de marge
+      const yc = Math.max(marge, (haut - bloc) / 2) + 8 + 0.95 * hl - 2;
       const largeurFrise = Math.floor(cols * 0.86 / 7) * 7 + 1, xf = Math.round((cols - largeurFrise) / 2);
-      frise(ctx, xf, Math.round(yc - hl * 0.95 - 8), largeurFrise, 900);
+      frise(ctx, xf, Math.max(1, Math.round(yc - hl * 0.95 - 9)), largeurFrise, 900);
       texteEnTesselles(ctx, titre, cols / 2, yc, hl, [MOSAIQUE.lacets[0], MOSAIQUE.lacets[5]], 700);
-      frise(ctx, xf, Math.round(yc + hl * 0.95 + 1), largeurFrise, 950);
+      frise(ctx, xf, Math.round(yc + hl * 0.95 + 2), largeurFrise, 950);
     }
     const t = opts.ticker;
     if (t && t.lettres && t.lettres.length && bas > 10) {
       // les générateurs en file, à espacement régulier ; la file glisse pour que la lettre en cours (position, réelle) soit au milieu
-      const hl = Math.min(14, bas * 0.38), yc = (rect.contenu.y1 - rect.y0) / u + bas * 0.5;
+      const hl = Math.min(14, bas * 0.38), yc = (rect.contenu.y1 - rect.y0) / u + DESCENTE_MEANDRE + bas * 0.5;
       const nom = (k) => 'σ' + String(Math.abs(k)).replace(/\d/g, (c) => '₀₁₂₃₄₅₆₇₈₉'[Number(c)]) + (k < 0 ? '⁻¹' : '');
       // l'espacement : la plus large des lettres (σᵢ⁻¹), plus un blanc d'une demi-lettre
       const m = document.createElement('canvas').getContext('2d');
