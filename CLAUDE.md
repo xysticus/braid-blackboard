@@ -103,6 +103,12 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   sa hauteur (`disque.js` : les images du film conforme détendu, calculées par `web/travail.js`, déformées par un homéomorphisme du plan pour que les trous
   tombent sur les brins ; vérifier une modification par les nombres d'enroulement). Tag `banc-3d` = état de ce banc (non déployé), comme les
   tags `banc-*` des lacets.
+- `etude/blender/` : **les tubes de pierre dans la flaque** (2026-12-02, demande de l'utilisateur ; `etude/blender/README.md`) : le film des
+  lacets conformes détendus (exporté par `exporte_film.js`) en scène Blender rendue par Cycles, comme les créations de `../poly-ia-test` (bpy
+  dans l'environnement conda `cad-env`, carte AMD par HIP) : tubes de pierres semi-précieuses au rayon variable (jamais en contact, jamais sur
+  une cheville : vérifié), chevilles d'or (trous), géode (clou), flaque sur le sable, vue plongeante ; sable soulevé par le vent (particules)
+  et ondes des tubes dans l'eau (équation des ondes en numpy, cartes de hauteur) ; animation par clés de forme dans le .blend ;
+  `scene_tubes.py` ; sorties (.blend, PNG, MP4) dans `etude/blender/sortie/`, ignoré par git.
 - `imgs/` : images du README. `*.png` est dans `.gitignore` : les images du README existantes sont suivies,
   les nouvelles sorties ne le sont pas. Un sous-répertoire par méthode (`imgs/conforme/`, `imgs/diagramme/`,
   `imgs/rubans/`, `imgs/rubans_gauche/`), chacun avec un README et un `apercu.jpg` suivi ; les films (`film_*.mp4`, ignorés)

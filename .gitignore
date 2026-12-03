@@ -12,3 +12,6 @@ imgs/bouquet_152x205.jpg
 # déploiement : cible et notes locales
 web/deploie.conf
 web/*.local.md
+
+# les sorties des scènes Blender (etude/blender) : .blend, images, films
+etude/blender/sortie/
