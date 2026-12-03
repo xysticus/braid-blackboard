@@ -84,7 +84,7 @@ const etat = {
   mot: [], images: [], total: 0, k: 0, lecture: false, derniere: 0, reste: 0, travailleur: null,
   construction: true, tangentes: true, points: true, fantomes: true, libre: false, etude: true, sansMaillage: false, satellites: false, pur: false, plein: true, pointille: true, marqueurs: true, morph: true, maillage: false, precalcule: null, detendu: true, film: 'conforme', reprise: null, ips: 25, vue: null,
   style: 'classique', jeu: 'ascii', grain: 'moyen',   // les essais artistiques (styles.js)
-  titre: 'Mosaïque',   // la mosaïque en vertical : le titre en tesselles
+  titre: 'Mosaïque', titreTouche: false,   // le format vertical : le titre en haut (celui du style par défaut, tant qu'on ne l'a pas changé)
   // le sens de lecture (programme.js) : etat.calcul garde les images dans l'ordre du calcul, etat.images les montre dans l'ordre du sens ;
   // sensChoisi : la personne l'a choisi (sinon il suit le style : dénouer-nouer pour les styles artistiques)
   sens: 'nouer', sensChoisi: false, calcul: null, ordre: null, format: 'carre', codec: 'h264',
@@ -597,14 +597,16 @@ function brancheCommandes() {
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
   // les essais artistiques : un autre dessin des mêmes images, sans nouveau calcul
   $('s-style').onchange = (e) => {
-    etat.style = e.target.value; metsAJourOptions(); redessine();
+    etat.style = e.target.value;
+    if (!etat.titreTouche) { etat.titre = TITRES_PAR_DEFAUT[etat.style] || ''; $('c-titre').value = etat.titre; }   // le titre du style
+    metsAJourOptions(); redessine();
     if (!etat.sensChoisi) changeSensBanc(etat.style === 'classique' ? 'nouer' : 'denouer-nouer');   // le défaut des films « arty »
   };
   $('s-sens').onchange = (e) => { etat.sensChoisi = true; changeSensBanc(e.target.value); };
   $('s-denoue').onchange = (e) => { $('c-denoue').value = e.target.value; $('c-denoue').dataset.touche = '1'; metsAJourDenoue(); if (etat.denoue) lance(etat.mot); };
   $('c-denoue').onchange = () => { $('c-denoue').dataset.touche = '1'; metsAJourDenoue(); if (etat.denoue) lance(etat.mot); };
   $('s-format').onchange = (e) => { etat.format = e.target.value; metsAJourOptions(); redessine(); };   // la fenêtre montre l'aperçu du format
-  $('c-titre').oninput = (e) => { etat.titre = e.target.value; redessine(); };
+  $('c-titre').oninput = (e) => { etat.titre = e.target.value; etat.titreTouche = true; redessine(); };
   $('s-codec').onchange = (e) => { etat.codec = e.target.value; };
   $('s-jeu').onchange = (e) => { etat.jeu = e.target.value; redessine(); };
   $('s-grain').onchange = (e) => { etat.grain = e.target.value; redessine(); };
@@ -617,7 +619,8 @@ function brancheCommandes() {
     try {
       const fabrique = etat.style === 'ascii' ? Styles.gifAscii : Styles.gifPixels;
       const seq = sequenceEtPositions();
-      const blob = await fabrique(seq.images, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical' }, etat.ips, (k, n) => {
+      const blob = await fabrique(seq.images, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical',
+        bandeaux: etat.format === 'vertical', titre: etat.titre, lettresJouees: etat.joues.lettres, couleursJouees: etat.joues.couleurs, positions: seq.positions }, etat.ips, (k, n) => {
         $('note-style').textContent = `GIF : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
       });
@@ -637,7 +640,7 @@ function brancheCommandes() {
     const b = $('b-mp4');
     b.disabled = true;
     try {
-      const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre', laine: 'laine' }[etat.style];
+      const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre', laine: 'laine', bulles: 'bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chainettes' }[etat.style];
       const titre = etat.composite ? (etat.composite.v.concat(etat.composite.w)).map(nomLettre).join('') : titreDuSens(etat.mot, etat.sens, (m) => m.map(nomLettre).join(''));
       const seq = sequenceEtPositions();
       const blob = await Styles.mp4(seq.images, etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical', codec: etat.codec, programme: true,
@@ -738,10 +741,10 @@ function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
   $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique'].includes(etat.style);   // (le pointillisme n'a qu'un grain)
   $('s-format').closest('label').hidden = etat.style === 'classique';
-  $('c-titre').closest('label').hidden = !(etat.style === 'mosaique' && etat.format === 'vertical');
+  $('c-titre').closest('label').hidden = !(etat.style !== 'classique' && etat.format === 'vertical');
   $('s-codec').closest('label').hidden = etat.style === 'classique';
   $('b-gif').hidden = !['ascii', 'pixels'].includes(etat.style);
-  $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine'].includes(etat.style);
+  $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine', 'bulles', 'allumettes', 'perles', 'chainettes'].includes(etat.style);
   $('reglages-retractation').hidden = etat.film !== 'retractation';
   CASES_OPTIONS.forEach((id) => {
     if (id === 'c-regions') return;
@@ -779,6 +782,10 @@ const duree = (s) => (s < 60 ? `${s.toFixed(1).replace('.', ',')} s` : `${Math.f
 
 // [secondes] : la durée du calcul du film (absente pour les films précalculés).
 // Le nom d'un fichier exporté : le sens (s'il n'est pas « nouer ») et le format vertical.
+// Le titre par défaut de chaque style, en format vertical (la chambre à bulles prend « Particules » si « Chambre à bulles » ne tient pas).
+const TITRES_PAR_DEFAUT = { mosaique: 'Mosaïque', ascii: 'ASCII', pixels: 'Pixel', pointillisme: 'Seurat', feutre: 'Cahier', laine: 'Couturière',
+  bulles: 'Chambre à bulles', allumettes: 'Allumettes', perles: 'Perles', chainettes: 'Bijouterie' };
+
 const suffixeDExport = () => (etat.sens !== 'nouer' ? '_' + etat.sens : '') + (etat.format === 'vertical' ? '_vertical' : '');
 
 // Range les images dans l'ordre du sens de lecture (rien n'est recalculé : etat.calcul garde l'ordre du calcul).
@@ -1525,12 +1532,13 @@ window.addEventListener('DOMContentLoaded', () => {
     if (q.has('bissect')) { etat.bissect = true; $('c-bissect').checked = true; }
     if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; }
     if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; }
-    if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=ascii|pixels|mosaique|pointillisme|feutre|laine
+    if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine', 'bulles', 'allumettes', 'perles', 'chainettes'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=…
+    etat.titre = TITRES_PAR_DEFAUT[etat.style] || 'Mosaïque'; $('c-titre').value = etat.titre;
     // ?sens=… (sinon : dénouer-nouer pour les styles artistiques, nouer sinon) ; ?format=vertical ; ?codec=av1
     if (SENS.includes(q.get('sens')) || q.get('sens') === 'autrement') { etat.sens = q.get('sens'); etat.sensChoisi = true; } else etat.sens = etat.style === 'classique' ? 'nouer' : 'denouer-nouer';
     $('s-sens').value = etat.sens;
     if (q.get('format') === 'vertical') { etat.format = 'vertical'; $('s-format').value = 'vertical'; }
-    if (q.get('titre') !== null) { etat.titre = q.get('titre'); $('c-titre').value = etat.titre; }   // ?titre=… : le titre de la mosaïque
+    if (q.get('titre') !== null) { etat.titre = q.get('titre'); etat.titreTouche = true; $('c-titre').value = etat.titre; }   // ?titre=… : le titre de la mosaïque
     if (q.get('codec') === 'av1') { etat.codec = 'av1'; $('s-codec').value = 'av1'; }
     if (q.get('jeu') === 'traits') { etat.jeu = 'traits'; $('s-jeu').value = 'traits'; }
     if (['fin', 'gros'].includes(q.get('grain'))) { etat.grain = q.get('grain'); $('s-grain').value = etat.grain; } }

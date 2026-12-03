@@ -502,3 +502,23 @@ frises de grecques desserrées d'une tesselle autour du texte (l'ensemble remont
 au-dessus pendant son demi-tour, c'est-à-dire du lacet dont la pointe entoure ce trou : à gauche pour σᵢ, qui tourne dans le sens horaire à l'écran, à
 droite pour σᵢ⁻¹ ; la place du trou d'un lacet est la lettre du milieu de l'image de son générateur, `couleursDesGenerateurs` dans `etude.js`) ; grain « très gros » (16 px pour la
 mosaïque, 12 pour le pixel art, 44 colonnes pour l'ASCII art).
+
+**Le schéma vertical pour tous les styles, et quatre nouveaux styles** (2026-12-03, demande de l'utilisateur ; le film vertical en H.264 est
+accepté par Instagram). En format vertical, chaque style a son titre en haut, dans sa matière, entre deux décors, et ses générateurs qui
+défilent en bas, chacun de la couleur du lacet dont le trou passe au-dessus, la lettre en cours mise en évidence : ASCII art (grosses lettres
+de █ ou de #, lignes ═◆═ ou =*=, générateurs en caractères soulignés de ▀ ou ^, le tout dans le texte copié), pixel art (lettres de pixels
+ombrées, frises en zigzag), Seurat (lettres en touches, guirlandes de points), feutre (écriture au feutre, vagues, la lettre en cours
+entourée), laine (lettres en fil de laine, fil ondulé), et les nouveaux styles. Titres par défaut, modifiables (champ « titre ») : Mosaïque,
+ASCII, Pixel, Seurat, Cahier, Couturière, Chambre à bulles (Particules s'il ne tient pas), Allumettes, Perles, Bijouterie.
+- **Chambre à bulles** (`?style=bulles`) : traces fines et blanches en pointillés de bulles sur fond sombre, un pointillé par lacet (tiret
+  tiret, tiret point, point point…) ; trous en vertex d'où partent deux courtes spirales, clou en point d'impact ; générateurs soulignés du
+  pointillé de leur lacet.
+- **Allumettes** (`?style=allumettes`) : des allumettes bout à bout, la tête en avant, la couleur du soufre par lacet ; trous en têtes
+  brûlées, clou en grattoir ; une flamme au-dessus du générateur en cours.
+- **Collier de perles** (`?style=perles`) : une perle de couleur après l'autre sur un fil, une couleur par lacet ; trous en grosses perles
+  nacrées, clou en fermoir d'or.
+- **Chaînettes en or** (`?style=chainettes`) : des maillons alternés à plat et de chant, un or par lacet (jaune, rose, blanc, rouge, vert…) ;
+  trous en pierres serties, clou en mousqueton.
+Les quatre posent leurs objets sur les lacets écartés des trous (`traitsEcartes` : le même écarteur, unité 2 f px ; l'étendue d'un objet de
+part et d'autre de son axe est réservée, les objets droits sont des cordes raccourcies là où la ligne tourne fort, flèche au plus 0,6 px) :
+aucun objet ne touche un trou ; tout s'affine pour le film entier si deux trous se croisent de près.
