@@ -1,0 +1,10 @@
+main.bijoux { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; align-items: start; }
+@media (max-width: 800px) { main.bijoux { grid-template-columns: 1fr; } }
+#toile { width: 100%; height: min(78vh, 56rem); background: #0a0a0f; border-radius: 6px; touch-action: none; display: block; }
+.lecteur { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; }
+.lecteur input[type=range] { flex: 1; }
+#commandes label { display: block; margin: .3rem 0; }
+#commandes input[type=range] { width: 100%; }
+#commandes output { font-size: .85em; opacity: .7; margin-left: .3rem; }
+#commandes fieldset { margin: .6rem 0; }
+.boutons { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }

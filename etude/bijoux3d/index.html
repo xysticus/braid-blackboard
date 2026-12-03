@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bijoux 3D : banc d'essai</title>
+<link rel="icon" href="../../web/favicon.svg" type="image/svg+xml">
+<script>
+{ const v = Date.now(); ['../../web/ardoise.css', 'style.css'].forEach((f) => document.write('<link rel="stylesheet" href="' + f + '?v=' + v + '">'));
+  ['../lacets/styles.js', 'vue.js', 'page.js'].forEach((f) => document.write('<scr' + 'ipt defer src="' + f + '?v=' + v + '"></scr' + 'ipt>')); }
+</script>
+</head>
+<body>
+<header>
+  <h1>Bijoux 3D : banc d'essai</h1>
+  <p class="sous-titre">Document de travail local (jamais déployé) : les perles et les chaînettes sur un plateau de velours incliné, le fermoir (le clou) en haut ; la scène s'exporte vers Blender.</p>
+</header>
+<main class="bijoux">
+  <section class="panneau">
+    <canvas id="toile" aria-label="le bijou sur son plateau de velours"></canvas>
+    <p id="sans-webgl" class="erreur" hidden>Ce navigateur ne propose pas WebGL 2.</p>
+    <div class="lecteur">
+      <button id="jouer" type="button" aria-label="jouer le film">▶</button>
+      <input id="image" type="range" min="0" max="0" value="0" step="1" aria-label="image du film">
+      <span id="etat" role="status"></span>
+    </div>
+  </section>
+  <aside id="commandes">
+    <label for="mot">Mot de tresse</label>
+    <input id="mot" type="text" spellcheck="false" autocomplete="off" value="1 -2 1">
+    <p id="erreur" class="erreur" hidden></p>
+    <label for="bijou">Bijou</label>
+    <select id="bijou"><option value="perles">collier de perles</option><option value="chainettes">chaînettes en or</option></select>
+    <label for="grain">Taille des perles et maillons</label>
+    <select id="grain"><option value="moyen">moyenne</option><option value="gros">grosse</option><option value="tresgros" selected>très grosse</option></select>
+    <label for="velours">Velours</label>
+    <select id="velours"><option value="#4a1224">bordeaux</option><option value="#12233f">bleu nuit</option><option value="#0c0c0f">noir</option><option value="#0f3a2a">vert émeraude</option></select>
+    <fieldset><legend>Plateau</legend>
+      <label>inclinaison <input id="inclinaison" type="range" min="0" max="90" value="60"><output></output></label>
+      <label>largeur <input id="largeur" type="range" min="6" max="14" step="0.5" value="10"><output></output></label>
+    </fieldset>
+    <fieldset><legend>Caméra</legend>
+      <label>azimut <input id="azimut" type="range" min="-80" max="80" value="0"><output></output></label>
+      <label>hauteur <input id="elevation" type="range" min="5" max="85" value="38"><output></output></label>
+      <label>distance <input id="distance" type="range" min="6" max="40" step="0.5" value="13"><output></output></label>
+      <label>focale (champ) <input id="focale" type="range" min="15" max="70" value="38"><output></output></label>
+    </fieldset>
+    <fieldset><legend>Lumière</legend>
+      <label>azimut <input id="l-azimut" type="range" min="-90" max="90" value="-35"><output></output></label>
+      <label>hauteur <input id="l-hauteur" type="range" min="10" max="85" value="45"><output></output></label>
+      <label>intensité <input id="l-intensite" type="range" min="0.4" max="1.6" step="0.05" value="1"><output></output></label>
+    </fieldset>
+    <div class="boutons"><button id="de-face" type="button">de face</button><button id="enregistre" type="button">enregistrer la scène pour Blender</button></div>
+    <p id="retour" class="aide" role="status"></p>
+    <p class="aide">Glisser pour tourner autour du plateau ; molette pour s'approcher. Lancer le serveur : <code>python3 etude/bijoux3d/serveur.py</code>.</p>
+  </aside>
+</main>
+</body>
+</html>

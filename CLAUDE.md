@@ -103,6 +103,8 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   sa hauteur (`disque.js` : les images du film conforme détendu, calculées par `web/travail.js`, déformées par un homéomorphisme du plan pour que les trous
   tombent sur les brins ; vérifier une modification par les nombres d'enroulement). Tag `banc-3d` = état de ce banc (non déployé), comme les
   tags `banc-*` des lacets.
+- `etude/bijoux3d/` : **banc 3D des bijoux** (2026-12-03, demande de l'utilisateur ; local, jamais déployé ; `etude/bijoux3d/README.md`) : perles et chaînettes sur un plateau de
+  velours incliné, clou en haut, épingles aux trous, WebGL 2 (`vue.js`), curseurs de caméra et de lumière, scène enregistrée pour Blender (`serveur.py`) ; rendu par `etude/blender/scene_bijoux.py` (Cycles, nœud de géométrie qui répartit perles et maillons le long des lacets).
 - `etude/blender/` : **les tubes de pierre dans la flaque** (2026-12-02, demande de l'utilisateur ; `etude/blender/README.md`) : le film des
   lacets conformes détendus (exporté par `exporte_film.js`) en scène Blender rendue par Cycles, comme les créations de `../poly-ia-test` (bpy
   dans l'environnement conda `cad-env`, carte AMD par HIP) : tubes de pierres semi-précieuses au rayon variable (jamais en contact, jamais sur
