@@ -523,3 +523,19 @@ ASCII, Pixel, Seurat, Cahier, Couturière, Chambre à bulles (Particules s'il ne
 Les quatre posent leurs objets sur les lacets écartés des trous (`traitsEcartes` : le même écarteur, unité 2 f px ; l'étendue d'un objet de
 part et d'autre de son axe est réservée, les objets droits sont des cordes raccourcies là où la ligne tourne fort, flèche au plus 0,6 px) :
 aucun objet ne touche un trou ; tout s'affine pour le film entier si deux trous se croisent de près.
+
+**La taille des objets, et l'identité des trous** (2026-12-03, demandes de l'utilisateur).
+- Le menu « grain » (fin, moyen, gros, très gros) règle aussi la taille des perles, des maillons, des allumettes et l'épaisseur des traces de
+  la chambre à bulles, comme la taille des tesselles de la mosaïque : un facteur 0,7 / 1 / 1,45 / 2 sur tout ce qui est dessiné (`GRAIN_OBJETS`,
+  `traitsEcartes`), et la même réduction automatique pour tout le film quand deux trous se croisent de près, à partir de la taille choisie. Vérifié
+  par le calcul sur trois films, quatre styles et quatre grains : la plus petite marge entre un point de lacet et un trou (étendue de l'objet et
+  rayon du trou déduits) reste au moins de 1,8 px, jusqu'au grain « très gros ».
+- Les trous changeaient de couleur en bijouterie (et leurs têtes en laine) : leur couleur dépendait de leur rang dans l'image, rangé par PLACE de
+  gauche à droite, donc deux trous qui s'échangent se passaient leurs couleurs. `Styles.identifieLesTrous` (appelé à la fin du calcul, sur l'ordre
+  du calcul) suit chaque trou d'une image à l'autre par l'affectation de coût minimal entre les positions de deux images voisines, et pose
+  `image.ident` (l'identité du trou de chaque rang) ; la couleur d'une pierre ou d'une tête d'épingle, l'angle des pétales d'une rosace, la fente du
+  rond au feutre, la phase des spirales et le semis des touches suivent cette identité. Mesuré sur le film de `1 -2 1 4 -3` (couleur au centre
+  de la pierre de chaque trou) : l'écart à la moyenne passe de 93–182 à 36–46 (le bruit de la mesure). Vérifié aussi : la permutation finale
+  des identités est celle de la tresse (lacets conformes, triangulation et suffixes animés) et aucun trou ne bouge de plus de 14 px d'une image à
+  l'autre. Piège : dans les lacets conformes, le tableau des trous d'une image suit les places d'avant l'échange jusqu'à l'image clé suivante :
+  sur la dernière image, il n'est pas rangé de gauche à droite.

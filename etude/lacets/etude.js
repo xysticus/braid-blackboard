@@ -739,7 +739,7 @@ const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat
 
 function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
-  $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique'].includes(etat.style);   // (le pointillisme n'a qu'un grain)
+  $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique', 'bulles', 'allumettes', 'perles', 'chainettes'].includes(etat.style);   // (les autres n'ont qu'un grain)
   $('s-format').closest('label').hidden = etat.style === 'classique';
   $('c-titre').closest('label').hidden = !(etat.style !== 'classique' && etat.format === 'vertical');
   $('s-codec').closest('label').hidden = etat.style === 'classique';
@@ -862,6 +862,7 @@ function sequenceEtPositions() {
 
 function termine(message, secondes) {
   etat.calcul = etat.images;
+  Styles.identifieLesTrous(etat.calcul);   // l'identité de chaque trou, suivie dans l'ordre du calcul (la couleur d'une pierre ne change pas quand deux trous s'échangent)
   if (!etat.composite) {   // un film ordinaire : ses lettres sont celles du mot, ses débuts de lettre ceux que donne OCaml (image 0)
     etat.lettresCalcul = etat.mot.slice();
     const c = etat.calcul[0] && etat.calcul[0].chapitres;

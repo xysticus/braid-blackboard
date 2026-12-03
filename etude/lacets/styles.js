@@ -53,6 +53,43 @@ const Styles = (() => {
   // Les cases parcourues par un lacet : ses points passés dans la grille, écartés des trous, et assez serrés (au plus 0,4 case entre deux,
   // en coupant les segments en deux autant qu'il le faut : l'écarteur étire beaucoup près des trous). Rend des chemins de cases voisines
   // (voisines par un côté ou un coin), coupés là où le lacet sort de la grille.
+  // L'identité d'un trou : dans une image, les trous sont rangés par PLACE (de gauche à droite) ; quand deux trous s'échangent, leurs rangs
+  // aussi. Tout ce qui est propre à un trou (la couleur de sa pierre ou de sa tête d'épingle, l'angle de ses pétales, la phase de ses
+  // spirales…) doit donc suivre le trou lui-même, pas son rang. `identifieLesTrous` le suit d'une image à l'autre de l'ORDRE DU CALCUL (les
+  // images se suivent de près : un trou ne bouge que de quelques pixels) par l'affectation de coût minimal entre les positions de deux images
+  // consécutives, et pose `image.ident` (ident[rang] = l'identité du trou de ce rang, les identités de la première image étant ses rangs).
+  function identifieLesTrous(images) {
+    let precedent = null;   // précédent[identité] = [x, y]
+    for (const im of images) {
+      const pos = paires(im.trous), n = pos.length;
+      let ident;
+      if (!precedent || precedent.length !== n) ident = pos.map((_, i) => i);
+      else {
+        const cout = (j, id) => (pos[j][0] - precedent[id][0]) ** 2 + (pos[j][1] - precedent[id][1]) ** 2;
+        ident = new Array(n).fill(-1);
+        if (n <= 7) {   // toutes les affectations : n! au plus 5 040
+          let meilleur = Infinity;
+          const essai = (j, pris, somme, cur) => {
+            if (somme >= meilleur) return;
+            if (j === n) { meilleur = somme; ident = cur.slice(); return; }
+            for (let id = 0; id < n; id++) if (!(pris & (1 << id))) { cur[j] = id; essai(j + 1, pris | (1 << id), somme + cout(j, id), cur); }
+          };
+          essai(0, 0, 0, new Array(n));
+        } else {   // beaucoup de trous : le plus proche d'abord
+          const paires2 = [];
+          for (let j = 0; j < n; j++) for (let id = 0; id < n; id++) paires2.push([cout(j, id), j, id]);
+          paires2.sort((a, b) => a[0] - b[0]);
+          const pris = new Set();
+          for (const [, j, id] of paires2) if (ident[j] < 0 && !pris.has(id)) { ident[j] = id; pris.add(id); }
+        }
+      }
+      precedent = new Array(n);
+      ident.forEach((id, j) => { precedent[id] = pos[j]; });
+      im.ident = ident;
+    }
+  }
+  const identiteDuTrou = (image, i) => (image.ident ? image.ident[i] : i);
+
   // Les points d'un lacet passés dans la grille et écartés des trous, au plus 0,4 case l'un de l'autre.
   function points(p, versGrille, ecarte) {
     const image = (x, y) => { const g = versGrille(x, y); return ecarte(g[0], g[1]); };
@@ -521,11 +558,11 @@ const Styles = (() => {
     }
     // 4. les rosaces (les trous) et le clou
     trous.forEach(([x, y], i) => {
-      const r = Math.max(0.2, Math.min(1.25, ecarte.rayons[i] - 0.75));
+      const id = identiteDuTrou(image, i), r = Math.max(0.2, Math.min(1.25, ecarte.rayons[i] - 0.75));
       ctx.fillStyle = MOSAIQUE.mortier; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
       if (r > 0.8) for (let k = 0; k < 7; k++) {
-        const a = k * 2 * Math.PI / 7 + i;
-        tesselle(ctx, x + 0.68 * r * Math.cos(a), y + 0.68 * r * Math.sin(a), a, 0.36 * r, MOSAIQUE.petales, k, i + 300);
+        const a = k * 2 * Math.PI / 7 + id;
+        tesselle(ctx, x + 0.68 * r * Math.cos(a), y + 0.68 * r * Math.sin(a), a, 0.36 * r, MOSAIQUE.petales, k, id + 300);
       }
       ctx.fillStyle = MOSAIQUE.rosace; ctx.beginPath(); ctx.arc(x, y, (r > 0.8 ? 0.4 : 0.85) * r, 0, 2 * Math.PI); ctx.fill();
     });
@@ -702,9 +739,9 @@ const Styles = (() => {
     const rayons = ecarte.rayons.map((R) => Math.max(0.8, Math.min(3.2, R - BANDE - TOUCHE - 1)));
     // les halos clairs autour des trous, sous les lacets
     trous.forEach(([x, y], i) => {
-      const r0 = rayons[i];
+      const id = identiteDuTrou(image, i), r0 = rayons[i];
       for (let k = 0; k < 26; k++) {
-        const a = alea(k, i + 50) * 2 * Math.PI, d = r0 + 0.4 + alea(i + 60, k) * 2.6;
+        const a = alea(k, id + 50) * 2 * Math.PI, d = r0 + 0.4 + alea(id + 60, k) * 2.6;
         pose(SEURAT.halo[k % SEURAT.halo.length], x + d * Math.cos(a), y + d * Math.sin(a), 0.8);
       }
     });
@@ -731,10 +768,10 @@ const Styles = (() => {
     });
     // les cœurs sombres des trous (les touches y restent dans le rayon), et le clou
     trous.forEach(([x, y], i) => {
-      const r0 = rayons[i], tr = Math.min(0.8, r0 / 2);
+      const id = identiteDuTrou(image, i), r0 = rayons[i], tr = Math.min(0.8, r0 / 2);
       const n = Math.max(3, Math.round(3 * r0 * r0));
       for (let k = 0; k < n; k++) {
-        const a = alea(k, i + 10) * 2 * Math.PI, d = Math.sqrt(alea(i + 20, k)) * (r0 - tr);
+        const a = alea(k, id + 10) * 2 * Math.PI, d = Math.sqrt(alea(id + 20, k)) * (r0 - tr);
         pose(SEURAT.coeur[k % SEURAT.coeur.length], x + d * Math.cos(a), y + d * Math.sin(a), tr);
       }
     });
@@ -830,12 +867,12 @@ const Styles = (() => {
     ctx.save();
     ctx.lineCap = 'round';
     trous.forEach(([gx, gy], i) => {
-      const x = rect.x0 + gx * u, y = rect.y0 + gy * u;
+      const id = identiteDuTrou(image, i), x = rect.x0 + gx * u, y = rect.y0 + gy * u;
       const r = Math.max(1.2 * f, Math.min(3.5 * f, ecarte.rayons[i] * u - 0.62 * LARGEUR - TREMBLE - 1));
       ctx.globalAlpha = 0.85; ctx.fillStyle = FEUTRE.encre;
       ctx.beginPath(); ctx.arc(x, y, 0.7 * r, 0, 2 * Math.PI); ctx.fill();
       ctx.strokeStyle = FEUTRE.encre; ctx.lineWidth = Math.min(1.6 * f, 0.6 * r); ctx.globalAlpha = 0.9;
-      const a0 = alea(i, 3) * 6.28;
+      const a0 = alea(id, 3) * 6.28;
       ctx.beginPath(); ctx.arc(x, y, r - ctx.lineWidth / 2, a0, a0 + 2 * Math.PI * 0.94); ctx.stroke();
     });
     for (const [x, y] of paires(image.clou)) {
@@ -960,10 +997,10 @@ const Styles = (() => {
     }
     // les épingles (les trous) : leur ombre, puis la tête de verre avec son reflet
     trous.forEach(([gx, gy], i) => {
-      const x = rect.x0 + gx * u, y = rect.y0 + gy * u;
+      const id = identiteDuTrou(image, i), x = rect.x0 + gx * u, y = rect.y0 + gy * u;
       const r = Math.max(1.8 * f, Math.min(4.5 * f, ecarte.rayons[i] * u - W / 2 - POIL - 1));
       ctx.fillStyle = 'rgba(45, 22, 6, 0.25)'; ctx.beginPath(); ctx.ellipse(x + 0.5 * r, y + 0.7 * r, r * 0.95, r * 0.8, 0, 0, 2 * Math.PI); ctx.fill();
-      const c = LAINE.tetes[i % LAINE.tetes.length];
+      const c = LAINE.tetes[id % LAINE.tetes.length];
       const g = ctx.createRadialGradient(x - 0.35 * r, y - 0.4 * r, 0.1 * r, x, y, r);
       g.addColorStop(0, eclaircit(c, 0.75)); g.addColorStop(0.35, c); g.addColorStop(1, fonce(c, 0.35));
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
@@ -990,18 +1027,24 @@ const Styles = (() => {
   // de part et d'autre de son axe (en px, × f) ; le trou dessiné a un rayon entre [rmin] et [rmax] (× f) et reste à plus d'un pixel du trait.
   // f < 1 (tout s'affine pour le film entier) quand deux trous passent trop près : l'écarteur laisse au moins 0,391 q px autour d'un trou
   // quand deux trous sont à q px ; il y faut (E + rmin) f + 1.
+  // La taille des objets (menu « grain », comme la taille des tesselles de la mosaïque) : un facteur sur tout ce qui est dessiné (perles,
+  // allumettes, maillons, épaisseur et pointillé des traces), 1 au grain moyen. Quand deux trous se croisent de près, tout rapetisse pour le
+  // film entier de la même fraction `fr` (reduit : fr < 1), à partir de la taille choisie.
+  const GRAIN_OBJETS = { fin: 0.7, moyen: 1, gros: 1.45, tresgros: 2 };
   function traitsEcartes(image, rect, opts, E, rmin, rmax) {
     const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity;
-    const f = Math.min(1, Math.max(0.25, (0.391 * q - 1.2) / (E + rmin)));
+    const g = GRAIN_OBJETS[opts.grain] || 1;
+    const fr = Math.min(1, Math.max(0.25, (0.391 * q - 1.2) / ((E + rmin) * g)));
+    const f = g * fr;
     const u = 2 * f;
     const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
     const trousG = paires(image.trous).map(([x, y]) => versGrille(x, y));
     const ecarte = ecarteur(trousG, ((E + rmax) * f + 1) / u);
     const lacets = image.lacets.map((p, n) => ({ idx: image.indices ? image.indices[n] : n,
       pts: points(Array.from(p), versGrille, ecarte).map(([x, y]) => [rect.x0 + x * u, rect.y0 + y * u]) }));
-    const trous = trousG.map(([x, y], i) => ({ x: rect.x0 + x * u, y: rect.y0 + y * u,
+    const trous = trousG.map(([x, y], i) => ({ id: identiteDuTrou(image, i), x: rect.x0 + x * u, y: rect.y0 + y * u,
       r: Math.max(rmin * f, Math.min(rmax * f, ecarte.rayons[i] * u - E * f - 1)) }));
-    return { f, lacets, trous, clous: paires(image.clou), reduit: f < 1 };
+    return { f, lacets, trous, clous: paires(image.clou), reduit: fr < 1 };
   }
 
   // Des positions régulières le long d'une ligne brisée (abscisse curviligne) : [x, y, angle] tous les [pas], à partir de [debut].
@@ -1066,7 +1109,7 @@ const Styles = (() => {
     for (let k = 0; k < 260; k++) { ctx.beginPath(); ctx.arc(rect.x0 + alea(k, 1) * rect.l, rect.y0 + alea(k, 2) * rect.h, 0.5 + alea(k, 3), 0, 2 * Math.PI); ctx.fill(); }
     const T = traitsEcartes(image, rect, opts, 1.4, 2, 7), f = T.f;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.shadowColor = BULLES.halo; ctx.shadowBlur = 4;
+    ctx.shadowColor = BULLES.halo; ctx.shadowBlur = 4 * f;
     for (const l of T.lacets) {
       if (l.pts.length < 2) continue;
       ctx.setLineDash(BULLES.motifs[l.idx % BULLES.motifs.length].map((x) => x * f));
@@ -1075,12 +1118,12 @@ const Styles = (() => {
     }
     ctx.setLineDash([]);
     // les vertex : un point vif et deux spirales qui s'enroulent, dans la place laissée libre autour du trou
-    T.trous.forEach((t, i) => {
+    T.trous.forEach((t) => {
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(0.9, 0.28 * t.r), 0, 2 * Math.PI); ctx.fill();
       ctx.strokeStyle = 'rgba(235, 242, 255, 0.85)'; ctx.lineWidth = 0.7 * f;
       for (const sg of [1, -1]) {
         ctx.beginPath();
-        const a0 = alea(i, 9) * 6.28;
+        const a0 = alea(t.id, 9) * 6.28;
         for (let k = 0; k <= 40; k++) { const s = k / 40, a = a0 + sg * s * 9, rr = t.r * (1 - s) * 0.95; const x = t.x + rr * Math.cos(a), y = t.y + rr * Math.sin(a); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         ctx.stroke();
       }
@@ -1113,7 +1156,7 @@ const Styles = (() => {
     for (const l of T.lacets) {
       if (l.pts.length < 2) continue;
       const tete = ALLUMETTES.tetes[l.idx % ALLUMETTES.tetes.length];
-      for (const [a, b] of cordes(l.pts, 17 * f, 1.6 * f, 0.6, 4 * f)) {
+      for (const [a, b] of cordes(l.pts, 17 * f, 1.6 * f, 0.6 * f, 4 * f)) {
         const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
         const fin = [b[0] - ux * 2 * f, b[1] - uy * 2 * f];
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)'; ctx.lineWidth = 2.6 * f;   // l'ombre
@@ -1202,7 +1245,7 @@ const Styles = (() => {
     for (const l of T.lacets) {
       if (l.pts.length < 2) continue;
       const or = CHAINES.ors[l.idx % CHAINES.ors.length];
-      cordes(l.pts, 8.5 * f, 0.2 * f, 0.6, 3 * f).forEach(([a, b], k) => {
+      cordes(l.pts, 8.5 * f, 0.2 * f, 0.6 * f, 3 * f).forEach(([a, b], k) => {
         const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
         ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
         if (k % 2 === 0) {   // à plat : un anneau ovale, sombre puis brillant
@@ -1221,9 +1264,9 @@ const Styles = (() => {
         ctx.restore();
       });
     }
-    T.trous.forEach((t, i) => {   // les pierres serties : une monture d'or, une pierre à facettes
+    T.trous.forEach((t) => {   // les pierres serties : une monture d'or, une pierre à facettes (la couleur suit le trou, pas sa place)
       ctx.fillStyle = '#c9a43a'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 2 * Math.PI); ctx.fill();
-      const c = CHAINES.pierres[i % CHAINES.pierres.length], r = 0.78 * t.r;
+      const c = CHAINES.pierres[t.id % CHAINES.pierres.length], r = 0.78 * t.r;
       const g = ctx.createRadialGradient(t.x - 0.3 * r, t.y - 0.35 * r, 0.05 * r, t.x, t.y, r);
       g.addColorStop(0, eclaircit(c, 0.7)); g.addColorStop(0.5, c); g.addColorStop(1, fonce(c, 0.5));
       ctx.fillStyle = g; ctx.beginPath();
@@ -1618,5 +1661,5 @@ const Styles = (() => {
     return new Blob([octets], { type: 'video/mp4' });
   }
 
-  return { gifPixels, gifAscii, mp4, rectangleVertical, _interne: { points, chemins, ecarteur, sansCoins, grillePixels }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
+  return { gifPixels, gifAscii, mp4, rectangleVertical, identifieLesTrous, _interne: { points, chemins, ecarteur, sansCoins, grillePixels, traitsEcartes }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
 })();
