@@ -46,6 +46,13 @@
     <p id="erreur" class="erreur" hidden></p>
     <div id="mot-math" class="math-ligne"></div>
     <p id="mot-info" class="info"></p>
+    <p class="ligne-sens">
+      <label for="sens">Sens des films</label>
+      <select id="sens" title="Nouer : le film tel qu'il est calculé. Dénouer : le même film à l'envers, la tresse inverse agissant sur le méandre complet. Les deux boucles enchaînent les deux sens et se rejouent sans couture. Rien n'est recalculé : seul l'ordre des images change.">
+        <option value="nouer">nouer</option><option value="denouer">dénouer</option>
+        <option value="nouer-denouer">nouer-dénouer</option><option value="denouer-nouer">dénouer-nouer</option>
+      </select>
+    </p>
     <p class="aide" id="etat-limites" aria-live="polite"></p>
     <div id="ligne-note" class="ligne-note" hidden>
       <label for="note-mot">Note</label>
@@ -123,6 +130,7 @@
      <a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>. <a href="https://github.com/xysticus/braid-blackboard">Code source</a>.</p>
 </footer>
 
+<script src="programme.js"></script>
 <script src="mp4.js"></script>
 <script src="exports.js"></script>
 <script src="ardoise.js"></script>

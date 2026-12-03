@@ -1,4 +1,4 @@
-// Un emballeur MP4 minimal : un seul flux vidéo AV1, tous les échantillons dans un seul bloc `mdat`, `moov` avant `mdat` (lecture
+// Un emballeur MP4 minimal : un seul flux vidéo AV1 ou H.264, tous les échantillons dans un seul bloc `mdat`, `moov` avant `mdat` (lecture
 // pendant le téléchargement). Écrit pour l'export du film (exports.js), sans bibliothèque : voir etude_exploitation_des_images.md, §6.
 //
 // Ce que Firefox donne à la sortie de VideoEncoder pour l'AV1 : un « temporal unit » par image (OBUs au format « low overhead »), SANS la
@@ -81,10 +81,35 @@ function av1C(niveau, enTete) {
 
 // echantillons : [{ octets (un temporal unit tel que rendu par l'encodeur), cle (image clé), duree (en millisecondes) }]
 // mentions : { droits? (copyright), titre?, commentaire? } écrites dans `udta`.
-function construitMP4({ largeur, hauteur, niveau, echantillons, mentions = {} }) {
-  const echs = echantillons.map((e) => ({ octets: echantillonDe(e.octets), cle: e.cle, duree: e.duree }));
+// ---------------------------------------------------------------- les unités NAL du H.264
+
+// La description avcC, refaite à partir du SPS et du PPS de la première image clé (unités NAL précédées de leur longueur sur 4 octets) :
+// celle que donne Firefox (OpenH264) a l'octet d'en-tête du SPS et du PPS en double, et ffmpeg la lit de travers (« sps_id out of
+// range »). Profil High (100 et suivants) : les champs de format de chrominance et de profondeur suivent (4:2:0, 8 bits). Rend null si
+// l'image n'a pas son SPS et son PPS.
+function avcCDepuisImage(d) {
+  let sps = null, pps = null;
+  for (let i = 0; i + 4 <= d.length;) {
+    const n = (d[i] << 24 | d[i + 1] << 16 | d[i + 2] << 8 | d[i + 3]) >>> 0;
+    const nal = d.subarray(i + 4, i + 4 + n);
+    if (nal.length && (nal[0] & 31) === 7 && !sps) sps = nal;
+    if (nal.length && (nal[0] & 31) === 8 && !pps) pps = nal;
+    i += 4 + n;
+  }
+  if (!sps || !pps || sps.length < 4) return null;
+  const haut = [100, 110, 122, 144].includes(sps[1]);
+  return concat([u8(1, sps[1], sps[2], sps[3], 0xff, 0xe1), u16(sps.length), sps, u8(1), u16(pps.length), pps,
+    haut ? u8(0xfd, 0xf8, 0xf8, 0) : new Uint8Array(0)]);
+}
+
+// codec : 'av1' (par défaut) ou 'h264' ; en H.264, `avcC` est la description que l'encodeur donne avec sa première image (SPS, PPS), et les
+// échantillons sont déjà au format du conteneur (unités NAL précédées de leur longueur : VideoEncoder avec avc: { format: 'avc' }).
+function construitMP4({ largeur, hauteur, niveau, echantillons, mentions = {}, codec = 'av1', avcC = null }) {
+  const h264 = codec === 'h264';
+  const echs = echantillons.map((e) => ({ octets: h264 ? e.octets : echantillonDe(e.octets), cle: e.cle, duree: e.duree }));
   const premiere = echantillons.find((e) => e.cle);
-  const enTete = premiere ? enTeteDeSequence(premiere.octets) : null;
+  const enTete = !h264 && premiere ? enTeteDeSequence(premiere.octets) : null;
+  if (h264) avcC = (premiere && avcCDepuisImage(premiere.octets)) || avcC;
   const echelleTemps = 1000;   // des millisecondes
   const duree = echs.reduce((s, e) => s + e.duree, 0);
 
@@ -98,12 +123,12 @@ function construitMP4({ largeur, hauteur, niveau, echantillons, mentions = {} })
   echs.forEach((e, i) => { if (e.cle) syncs.push(i + 1); });
 
   const nomCompresseur = concat([u8(0), zeros(31)]);
-  const entree = boite('av01',
+  const entree = boite(h264 ? 'avc1' : 'av01',
     zeros(6), u16(1),                                // réservé, indice de la référence de données
     u16(0), u16(0), zeros(12),                       // pré-défini, réservé, pré-défini
     u16(largeur), u16(hauteur), u32(0x00480000), u32(0x00480000), u32(0), u16(1),
     nomCompresseur, u16(0x0018), u16(0xffff),
-    boite('av1C', av1C(niveau, enTete)));
+    h264 ? boite('avcC', avcC) : boite('av1C', av1C(niveau, enTete)));
 
   const udta = (() => {
     const bs = [];
@@ -136,7 +161,7 @@ function construitMP4({ largeur, hauteur, niveau, echantillons, mentions = {} })
             boiteComplete('stco', 0, 0, u32(1), u32(decalageDonnees)))))),
     udta);
 
-  const ftyp = boite('ftyp', typeBoite('isom'), u32(512), typeBoite('isom'), typeBoite('iso2'), typeBoite('av01'), typeBoite('mp41'));
+  const ftyp = boite('ftyp', typeBoite('isom'), u32(512), typeBoite('isom'), typeBoite('iso2'), typeBoite(h264 ? 'avc1' : 'av01'), typeBoite('mp41'));
   const taille = moov(0).length;   // la taille de moov ne dépend pas du décalage : on la mesure, puis on le règle
   const decalage = ftyp.length + taille + 8;   // 8 : l'en-tête de mdat
   const donnees = concat(echs.map((e) => e.octets));

@@ -63,7 +63,7 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   publication : `docs/page_web.md`). Le calcul est celui de `ocaml/lib/` compilé par js_of_ocaml : `web/construit.sh` →
   `web/ardoise_lib.js`, **suivi par git** : le hook `.githooks/pre-push` (à activer par `git config core.hooksPath .githooks`)
   le reconstruit avant chaque push et refuse de pousser s'il a changé (le commiter, puis repousser). Un push qui touche `web/`
-  met à jour GitHub Pages. Le lecteur et ses exports sont dans `web/exports.js` et `web/mp4.js` (un fichier de plus à déployer = à ajouter à
+  met à jour GitHub Pages. Le lecteur et ses exports sont dans `web/exports.js`, `web/mp4.js` et `web/programme.js` (le sens des films : nouer, dénouer, nouer-dénouer, dénouer-nouer ; partagé avec le banc) (un fichier de plus à déployer = à ajouter à
   `.github/workflows/pages.yml` **et** à `web/deploie.sh`). Les exemples de tresses sont dans quatre listes à garder alignées : `web/ardoise.js`,
   `etude/lacets/etude.js`, `etude/3d/page.js`, `python/Interface.py`. Les versions déployables sont des tags annotés `v1.N` (le dernier : voir `git tag`), poussés
   seulement quand l'utilisateur le demande.
@@ -125,6 +125,7 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
 - `etude_exploitation_des_images.md` (**faite**, étapes 1 à 6 : boutons image par image, chapitres par lettre, menu ⤓ d'export de l'image en cours en
   PNG, SVG et JSON, zip des images clés, film MP4 AV1 encodé dans le navigateur par WebCodecs ; code dans `web/exports.js` et `web/mp4.js`, détail dans `docs/page_web.md` ;
   reste à faire : le SVG de l'escargot et des iris, un éventuel film H.264).
+- `etude_film_denoue.md` (**faite** le 2026-12-03 pour la page et le banc : dénouer = le film monté à l'envers, vrai film de w⁻¹ sur φ_w ; boucles par palindrome ; un menu « sens » commun au lecteur et aux exports (défaut nouer sur la page, dénouer-nouer pour les styles du banc) ; export vertical 1080 × 1920 recadré ; MP4 en H.264 par défaut, AV1 en option ; Blender laissé de côté).
 - `etude_idees_pedagogiques.md` (étude : écrire le mot d'un diagramme ou d'un mouvement libre des trous, réduire un mot, relier mots et méandres, représentation 3D par tranches ; seuls le mouvement libre, la 3D et son disque qui descend sont faits, dans des bancs d'essai).
 - `pistes_film_conforme.md`, `plan_ocaml.md`, `etude_page_web.md`, `conventions_de_signe.md` (β de l'article *Des matrices pour des
   tresses* = β⁻¹ chez nous : on garde nos conventions), `etude_lignes_de_construction.md` (lignes de construction facultatives, notebook et page web : faite pour les films de la triangulation,

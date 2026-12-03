@@ -84,6 +84,9 @@ const etat = {
   mot: [], images: [], total: 0, k: 0, lecture: false, derniere: 0, reste: 0, travailleur: null,
   construction: true, tangentes: true, points: true, fantomes: true, libre: false, etude: true, sansMaillage: false, satellites: false, pur: false, plein: true, pointille: true, marqueurs: true, morph: true, maillage: false, precalcule: null, detendu: true, film: 'conforme', reprise: null, ips: 25, vue: null,
   style: 'classique', jeu: 'ascii', grain: 'moyen',   // les essais artistiques (styles.js)
+  // le sens de lecture (programme.js) : etat.calcul garde les images dans l'ordre du calcul, etat.images les montre dans l'ordre du sens ;
+  // sensChoisi : la personne l'a choisi (sinon il suit le style : dénouer-nouer pour les styles artistiques)
+  sens: 'nouer', sensChoisi: false, calcul: null, ordre: null, format: 'carre', codec: 'h264',
 };
 const toile = $('toile');
 etat.graine = 1; etat.ordre = 'naturel';   // la rétractation : l'ordre des lacets (naturel, entiers, morceaux) et la graine du tirage
@@ -489,7 +492,8 @@ function va(k) {
   $('curseur').value = String(k);
   $('numero').value = String(k + 1);
   const tPur = etat.pur && etat.film === 'conforme' ? ` · t = ${(k === 0 ? 0 : lisse((((k - 1) % IMAGES_PAR_LETTRE) + 1) / IMAGES_PAR_LETTRE)).toFixed(3)}` : '';   // le paramètre de la transformation (0 : état k, 1 : état k+1)
-  $('position').textContent = `image ${k + 1} / ${etat.total} · ${etat.film === 'suffixes' ? descriptionSuffixe(k) : etat.film === 'suffixes_anime' ? descriptionDemiTour(k) : descriptionImage(k)}${tPur}`;
+  const autreSens = etat.ordre && etat.sens !== 'nouer';   // dans un autre sens : l'image du film calculé, sans le détail de sa lettre
+  $('position').textContent = `image ${k + 1} / ${etat.total} · ${autreSens ? `sens ${NOMS_DES_SENS[etat.sens]}, image ${etat.ordre[k] + 1} du film calculé` : etat.film === 'suffixes' ? descriptionSuffixe(k) : etat.film === 'suffixes_anime' ? descriptionDemiTour(k) : descriptionImage(k)}${tPur}`;
   dessineTemoin(k);
   // le mot que les trous écrivent (film « rétractation ») : les lettres s'écrivent de gauche à droite, à mesure que le film est joué
   const lettres = etat.images[0] && etat.images[0].lettres;
@@ -574,7 +578,13 @@ function brancheCommandes() {
   $('c-locale').onchange = (e) => { etat.locale = e.target.checked; metsAJourOptions(); etat.reprise = etat.k; lance(etat.mot); };   // essai : la détente locale   // la détente du raccord (Detente), calculée par la page
   $('c-fantomes').onchange = (e) => { etat.fantomes = e.target.checked; redessine(); };
   // les essais artistiques : un autre dessin des mêmes images, sans nouveau calcul
-  $('s-style').onchange = (e) => { etat.style = e.target.value; metsAJourOptions(); redessine(); };
+  $('s-style').onchange = (e) => {
+    etat.style = e.target.value; metsAJourOptions(); redessine();
+    if (!etat.sensChoisi) changeSensBanc(etat.style === 'classique' ? 'nouer' : 'denouer-nouer');   // le défaut des films « arty »
+  };
+  $('s-sens').onchange = (e) => { etat.sensChoisi = true; changeSensBanc(e.target.value); };
+  $('s-format').onchange = (e) => { etat.format = e.target.value; };
+  $('s-codec').onchange = (e) => { etat.codec = e.target.value; };
   $('s-jeu').onchange = (e) => { etat.jeu = e.target.value; redessine(); };
   $('s-grain').onchange = (e) => { etat.grain = e.target.value; redessine(); };
   $('b-gif').onclick = async () => {   // le film en GIF animé (ASCII art ou pixel art), une fois tout le film calculé
@@ -585,13 +595,13 @@ function brancheCommandes() {
     b.disabled = true;
     try {
       const fabrique = etat.style === 'ascii' ? Styles.gifAscii : Styles.gifPixels;
-      const blob = await fabrique(etat.images, etat.vue, { grain: etat.grain, jeu: etat.jeu }, etat.ips, (k, n) => {
+      const blob = await fabrique(sequenceDExport(), etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical' }, etat.ips, (k, n) => {
         $('note-style').textContent = `GIF : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = (etat.style === 'ascii' ? 'ascii_' : 'pixel_') + (etat.mot.join('_') || 'vide') + '.gif';
+      a.download = (etat.style === 'ascii' ? 'ascii_' : 'pixel_') + (etat.mot.join('_') || 'vide') + suffixeDExport() + '.gif';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       $('note-style').textContent = `GIF : ${etat.images.length} images, ${(blob.size / 1e6).toFixed(1)} Mo`;
@@ -606,13 +616,15 @@ function brancheCommandes() {
     b.disabled = true;
     try {
       const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre', laine: 'laine' }[etat.style];
-      const blob = await Styles.mp4(etat.images, etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, commentaire: `Ardoise à tresse, banc d'essai : ${etat.mot.map(nomLettre).join('')} (${nom})` }, etat.ips, (k, n) => {
+      const titre = titreDuSens(etat.mot, etat.sens, (m) => m.map(nomLettre).join(''));
+      const blob = await Styles.mp4(sequenceDExport(), etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical', codec: etat.codec, programme: true,
+        commentaire: `Ardoise à tresse, banc d'essai : ${titre} (${nom})` }, etat.ips, (k, n) => {
         $('note-style').textContent = `MP4 : ${Math.round(100 * k / n)} %`;
         return new Promise((r) => setTimeout(r, 0));
       });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = nom + '_' + (etat.mot.join('_') || 'vide') + '.mp4';
+      a.download = nom + '_' + (etat.mot.join('_') || 'vide') + suffixeDExport() + '.mp4';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
       $('note-style').textContent = `MP4 : ${etat.images.length} images, ${(blob.size / 1e6).toFixed(1)} Mo`;
@@ -701,6 +713,8 @@ const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat
 function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
   $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique'].includes(etat.style);   // (le pointillisme n'a qu'un grain)
+  $('s-format').closest('label').hidden = etat.style === 'classique';
+  $('s-codec').closest('label').hidden = etat.style === 'classique';
   $('b-gif').hidden = !['ascii', 'pixels'].includes(etat.style);
   $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine'].includes(etat.style);
   $('reglages-retractation').hidden = etat.film !== 'retractation';
@@ -739,7 +753,40 @@ function verifiePrecalcules(mot) {
 const duree = (s) => (s < 60 ? `${s.toFixed(1).replace('.', ',')} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`);
 
 // [secondes] : la durée du calcul du film (absente pour les films précalculés).
+// Le nom d'un fichier exporté : le sens (s'il n'est pas « nouer ») et le format vertical.
+const suffixeDExport = () => (etat.sens !== 'nouer' ? '_' + etat.sens : '') + (etat.format === 'vertical' ? '_vertical' : '');
+
+// Range les images dans l'ordre du sens de lecture (rien n'est recalculé : etat.calcul garde l'ordre du calcul).
+function appliqueSensBanc() {
+  if (!etat.calcul) return;
+  etat.ordre = ordreDesImages(etat.calcul.length, etat.sens);
+  etat.images = etat.ordre.map((i) => etat.calcul[i]);
+  etat.total = etat.images.length;
+}
+
+// Un autre sens : le film reprend à son début dans le nouvel ordre.
+function changeSensBanc(sens) {
+  etat.sens = sens;
+  $('s-sens').value = sens;
+  if (!etat.calcul || $('etat-calcul').querySelector('progress')) return;   // pas encore de film : le sens servira à sa fin
+  arrete();
+  appliqueSensBanc();
+  $('curseur').max = String(etat.total - 1);
+  $('numero').max = String(etat.total);
+  va(0);
+}
+
+// Les images d'un export, dans l'ordre du sens et avec ses pauses (une image répétée par pause : longue sur le méandre complet, courte sur
+// l'identité), comme l'export de la page.
+function sequenceDExport() {
+  const calcul = etat.calcul || etat.images;
+  const ordre = etat.ordre || calcul.map((_, i) => i);
+  return programmeDuFilm(ordre, calcul.length, Math.round(1000 / etat.ips)).map((p) => calcul[p.i]);
+}
+
 function termine(message, secondes) {
+  etat.calcul = etat.images;
+  appliqueSensBanc();
   etat.total = etat.images.length;
   etat.vue = calculeVue(etat.images);
   // un message de succès (« les méandres sont égaux ») n'est pas un avertissement : pas d'orange
@@ -768,6 +815,7 @@ function arreteTemoin() {
 }
 
 function lanceTemoin() {
+  if (etat.ordre && etat.sens !== 'nouer') return;   // le méandre témoin suit l'ordre du calcul : seulement en « nouer »
   const lettres = etat.film === 'retractation' && etat.images[0] && etat.images[0].lettres;
   if (!lettres || !lettres.length) return;
   const mot = [];
@@ -1245,7 +1293,7 @@ function lance(mot) {
   if (etat.travailleur) etat.travailleur.terminate();
   arreteTemoin();
   arrete();
-  etat.mot = mot; etat.images = []; etat.total = 0; etat.k = 0; etat.vue = null;
+  etat.mot = mot; etat.images = []; etat.total = 0; etat.k = 0; etat.vue = null; etat.calcul = null; etat.ordre = null;
   efface();
   $('commandes').hidden = true;
   $('curseurs').hidden = etat.film !== 'curseurs';
@@ -1352,6 +1400,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; }
     if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; }
     if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=ascii|pixels|mosaique|pointillisme|feutre|laine
+    // ?sens=… (sinon : dénouer-nouer pour les styles artistiques, nouer sinon) ; ?format=vertical ; ?codec=av1
+    if (SENS.includes(q.get('sens'))) { etat.sens = q.get('sens'); etat.sensChoisi = true; } else etat.sens = etat.style === 'classique' ? 'nouer' : 'denouer-nouer';
+    $('s-sens').value = etat.sens;
+    if (q.get('format') === 'vertical') { etat.format = 'vertical'; $('s-format').value = 'vertical'; }
+    if (q.get('codec') === 'av1') { etat.codec = 'av1'; $('s-codec').value = 'av1'; }
     if (q.get('jeu') === 'traits') { etat.jeu = 'traits'; $('s-jeu').value = 'traits'; }
     if (['fin', 'gros'].includes(q.get('grain'))) { etat.grain = q.get('grain'); $('s-grain').value = etat.grain; } }
   if (new URLSearchParams(location.search).has('libre')) { etat.film = 'libre'; $('film').value = 'libre'; }   // ?libre : mouvement libre des trous

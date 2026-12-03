@@ -500,6 +500,15 @@ function dessineImage(canvas, image, mode, vue = null, construction = false) {
 // ---------------------------------------------------------------- un lecteur : image fixe, puis film
 
 const IMAGES_PAR_SECONDE = 25;
+// Les films sans mot de tresse (l'escargot, les iris) : pas de sens de lecture
+const MODES_SANS_MOT = new Set(['escargot', 'bouquet']);
+// Le sens de lecture de tous les films d'un mot (menu « sens du film », programme.js) : nouer par défaut ; ?sens=… ou le dernier choix
+let sensCourant = (() => {
+  const q = new URLSearchParams(location.search).get('sens');
+  if (SENS.includes(q)) return q;
+  try { const m = localStorage.getItem('ardoise-sens'); if (SENS.includes(m)) return m; } catch (e) { /* stockage indisponible */ }
+  return 'nouer';
+})();
 // 0,5 s sur la première image, puis le film se joue une fois et s'arrête sur la dernière (this.pauseDebut, en images)
 
 class Lecteur {
@@ -517,6 +526,12 @@ class Lecteur {
     this.images = [];
     this.lettres = [];                               // le mot de la tresse (entiers) : une lettre par chapitre ; vide pour l'escargot et les iris
     this.chapitres = null;                           // les indices d'image où commence chaque lettre, puis la dernière image (L + 1 nombres), reçus avec l'image 0
+    // le sens de lecture (programme.js) : l'ordre dans lequel les images du film sont jouées, et les lettres jouées avec leurs débuts (dans
+    // cet ordre) ; les films sans tresse se jouent toujours dans l'ordre du calcul
+    this.sens = MODES_SANS_MOT.has(mode) ? 'nouer' : sensCourant;
+    this.ordre = [];
+    this.joues = { lettres: [], chapitres: [] };
+    this.message = '';
     this.fixe = null;
     this.vue = null;
     this.lecture = false;
@@ -618,6 +633,8 @@ class Lecteur {
       return;
     }
     this.vue = vueDe(this.canvas, this.images, this.mode);   // une vue pour tout le film : pas de saut de zoom d'une image à l'autre
+    this.message = message;
+    this.appliqueSens();
     this.prepareLecteur(message);
     if (new URLSearchParams(location.search).has('fin')) {   // ?fin : pas de lecture, sur la dernière image (pour les captures)
       this.t = this.duree() - 1;
@@ -675,6 +692,27 @@ class Lecteur {
     this.prepareChapitres();
   }
 
+  // L'ordre des images et les lettres jouées, pour le sens courant (programme.js).
+  appliqueSens() {
+    this.ordre = ordreDesImages(this.images.length, this.sens);
+    this.joues = this.aDesChapitres() ? lettresJouees(this.ordre, this.chapitres, this.lettres) : { lettres: [], chapitres: [] };
+  }
+
+  // Un autre sens de lecture : rien n'est recalculé, le film reprend à son début dans le nouvel ordre.
+  changeSens(sens) {
+    if (MODES_SANS_MOT.has(this.mode) || sens === this.sens) return;
+    this.sens = sens;
+    if (this.images.length < 2 || !this.curseur) return;   // pas encore de film : le sens servira à sa réception
+    this.arrete();
+    this.appliqueSens();
+    this.prepareLecteur(this.message);
+    this.t = 0;
+    this.montre();
+  }
+
+  // L'image du film (son indice dans le film calculé) montrée en ce moment.
+  imageCourante() { return this.ordre.length ? this.ordre[this.indice()] : this.indice(); }
+
   // Les chapitres sont utilisables si le mot a des lettres et que le film en a donné les débuts (L + 1 nombres, dans le film).
   aDesChapitres() {
     const c = this.chapitres, L = this.lettres.length;
@@ -685,9 +723,17 @@ class Lecteur {
   prepareChapitres() {
     this.rangee = this.etat.querySelector('.chapitres');
     if (!this.rangee) return;
-    const c = this.chapitres, L = this.lettres.length;
+    // les lettres telles que le sens les joue (en dénouer : celles de w⁻¹), leurs débuts dans l'ordre joué
+    const c = this.joues.chapitres, lettres = this.joues.lettres, L = lettres.length;
     const max = this.duree() - 1;
-    this.boutonsLettres = this.lettres.map((lettre, j) => {
+    if (this.sens !== 'nouer') {   // le titre du sens : le mot inverse porte l'exposant négatif
+      const titre = document.createElement('span');
+      titre.className = 'titre-sens';
+      titre.textContent = titreDuSens(this.lettres, this.sens, nomMot);
+      titre.title = `sens « ${NOMS_DES_SENS[this.sens]} »`;
+      this.rangee.appendChild(titre);
+    }
+    this.boutonsLettres = lettres.map((lettre, j) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = nomLettre(lettre);
@@ -707,9 +753,9 @@ class Lecteur {
     }
   }
 
-  // Le chapitre (la lettre) de l'image k : le dernier dont le début est atteint ; sur la dernière image, la dernière lettre.
+  // Le chapitre (la lettre jouée) de la position k : le dernier dont le début est atteint ; sur la dernière position, la dernière lettre.
   chapitreDe(k) {
-    const c = this.chapitres, L = this.lettres.length;
+    const c = this.joues.chapitres, L = this.joues.lettres.length;
     let j = 0;
     while (j + 1 < L && c[j + 1] <= k) j++;
     return j;
@@ -717,34 +763,35 @@ class Lecteur {
 
   // Maj + ← / → : de lettre en lettre. ← revient d'abord au début de la lettre en cours, puis à la lettre d'avant.
   vaAuChapitre(sens) {
-    if (!this.aDesChapitres()) return;
-    const c = this.chapitres, k = this.indice(), j = this.chapitreDe(k), L = this.lettres.length;
+    if (!this.joues.lettres.length) return;
+    const c = this.joues.chapitres, k = this.indice(), j = this.chapitreDe(k), L = this.joues.lettres.length;
     let cible;
     if (sens > 0) cible = k >= c[L] ? c[L] : c[j + 1];
     else cible = k > c[j] ? c[j] : c[Math.max(0, j - 1)];
     this.vaA(cible);
   }
 
-  // le nombre de positions de t, de 0 à duree() - 1 : la pause du début sur l'image 0, puis une position par image ; la dernière position est la dernière image
-  duree() { return this.pauseDebut + this.images.length; }
+  // le nombre de positions de t, de 0 à duree() - 1 : la pause du début sur la position 0, puis une position par image jouée (dans l'ordre
+  // du sens) ; la dernière position est la dernière image jouée
+  duree() { return this.pauseDebut + this.ordre.length; }
 
-  // Le numéro (à partir de 0) de l'image du film montrée à l'instant t : t compte aussi la pause du début.
+  // Le numéro (à partir de 0) de la position montrée à l'instant t, dans l'ordre joué : t compte aussi la pause du début.
   indice() {
-    return this.t < this.pauseDebut ? 0 : Math.min(this.images.length - 1, Math.floor(this.t - this.pauseDebut));
+    return this.t < this.pauseDebut ? 0 : Math.min(this.ordre.length - 1, Math.floor(this.t - this.pauseDebut));
   }
 
-  // Va à l'image k (bornée : pas de bouclage) ; l'image 0 est aussi la pause du début.
+  // Va à la position k (bornée : pas de bouclage) ; la position 0 est aussi la pause du début.
   vaA(k) {
-    k = Math.max(0, Math.min(this.images.length - 1, k));
+    k = Math.max(0, Math.min(this.ordre.length - 1, k));
     this.t = k === 0 ? 0 : this.pauseDebut + k;
     this.montre();
   }
 
   montre() {
     const k = this.indice();
-    dessineImage(this.canvas, this.images[k], this.mode, this.vue, this.construction);
+    dessineImage(this.canvas, this.images[this.ordre[k]], this.mode, this.vue, this.construction);
     if (this.curseur) this.curseur.value = String(Math.floor(this.t));
-    if (this.numero) this.numero.textContent = `image ${k + 1} / ${this.images.length}`;
+    if (this.numero) this.numero.textContent = `image ${k + 1} / ${this.ordre.length}`;
     if (this.boutonsLettres) {
       const j = this.chapitreDe(k);
       this.boutonsLettres.forEach((b, i) => {
@@ -1507,6 +1554,14 @@ async function demarre() {
   metsAJourListeVide();
   const panneaux = document.getElementById('panneaux');
   lecteurs = MODES.map((m) => new Lecteur(panneaux, m.id, m.titre, 800, 800, undefined, m.schema));
+  // le sens des films (programme.js) : un seul réglage pour toutes les vues du mot ; aucun calcul, seul l'ordre des images change
+  const choixSens = document.getElementById('sens');
+  choixSens.value = sensCourant;
+  choixSens.onchange = () => {
+    sensCourant = choixSens.value;
+    try { localStorage.setItem('ardoise-sens', sensCourant); } catch (e) { /* stockage indisponible */ }
+    lecteurs.forEach((l) => l.changeSens(sensCourant));
+  };
   const champ = document.getElementById('mot');
   try {
     ardoisePrincipale = await chargeBibliotheque();

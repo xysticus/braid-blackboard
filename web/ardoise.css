@@ -203,6 +203,9 @@ main > *, .deux-colonnes > *, .quatre > *, .libres > * { min-width: 0; }   /* un
 .etat .repere { position: absolute; bottom: 0; width: 1.5px; height: 6px; margin-left: -0.75px; background: var(--doux); pointer-events: none; }
 .etat .chapitres { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
 .etat .chapitres button { width: auto; min-width: 34px; height: 28px; padding: 0 7px; font-size: 0.85rem; white-space: nowrap; }
+.etat .chapitres .titre-sens { align-self: center; margin-right: 6px; font-weight: 600; white-space: nowrap; }
+.ligne-sens { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.ligne-sens select { width: auto; }
 .etat .chapitres button.courante { border-color: var(--accent); background: var(--accent); color: var(--carte); }
 @media (max-width: 640px), (pointer: coarse) { .etat .chapitres button { width: auto; min-width: 40px; height: 36px; } }
 

@@ -839,7 +839,7 @@ const Styles = (() => {
 
   // Dessine l'image ; rend une remarque à afficher ('' sinon).
   function dessine(ctx, image, style, vue, opts) {
-    const rect = rectangleVu(vue);
+    const rect = opts.rect || rectangleVu(vue);   // opts.rect : le cadre imposé par un export (le format vertical)
     if (style === 'ascii') { ascii(ctx, image, rect, opts); if (derniereGrille.affine) return `grille affinée à ${derniereGrille.cols} colonnes : deux trous se croisent de près dans ce film`; }
     else if (style === 'pixels') pixels(ctx, image, rect, opts);
     else if (style === 'mosaique') { if (mosaique(ctx, image, rect, opts)) return 'tesselles plus petites : deux trous se croisent de près dans ce film'; }
@@ -851,13 +851,25 @@ const Styles = (() => {
 
   // Le film en GIF animé (pixel art) : chaque image du film redessinée en pixels, agrandie sans lissage d'un facteur entier (environ 600 px de
   // côté), [ips] images par seconde ; [avance(k, total)] est appelé de temps en temps (rend une promesse : le navigateur respire). Rend un Blob.
+  // Le cadre vertical des réseaux sociaux (etude_film_denoue.md, § 10) : l'étendue des lacets, des trous et du clou sur TOUTES les images
+  // (le cadre ne bouge pas), une marge de 6 %, puis élargie au rapport 9:16 autour de son centre.
+  function rectangleVertical(images) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const parcourt = (p) => { for (let k = 0; k + 1 < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); } };
+    for (const im of images) { (im.lacets || []).forEach(parcourt); parcourt(im.trous || []); parcourt(im.clou || []); }
+    const m = 0.06 * Math.max(x1 - x0, y1 - y0);
+    let l = x1 - x0 + 2 * m, h = y1 - y0 + 2 * m;
+    if (h < l * 16 / 9) h = l * 16 / 9; else l = h * 9 / 16;
+    return { x0: (x0 + x1) / 2 - l / 2, y0: (y0 + y1) / 2 - h / 2, l, h };
+  }
+
   async function gifPixels(images, vue, opts, ips, avance) {
-    const rect = rectangleVu(vue);
+    const rect = opts.vertical ? rectangleVertical(images) : rectangleVu(vue);
     const encodeur = new Gif();
     let facteur = 1;
     for (let k = 0; k < images.length; k++) {
       const g = grillePixels(images[k], rect, opts);
-      if (k === 0) { facteur = Math.max(1, Math.round(600 / g.cols)); encodeur.debut(g.cols, g.lignes, facteur, ips); }
+      if (k === 0) { facteur = Math.max(1, Math.round((opts.vertical ? 540 : 600) / g.cols)); encodeur.debut(g.cols, g.lignes, facteur, ips); }
       encodeur.image(g.pix);
       if (k % 8 === 7) await avance(k + 1, images.length);
     }
@@ -868,7 +880,7 @@ const Styles = (() => {
   // une palette fixe (le fond et huit nuances de chaque couleur du style, du fond à la couleur pleine : le lissage du texte ne crée que ces
   // nuances), sans perte au-delà ; même grille que dans le banc (affinée pour tout le film si deux trous se croisent de près).
   async function gifAscii(images, vue, opts, ips, avance) {
-    const rect = rectangleVu(vue);
+    const rect = opts.vertical ? rectangleVertical(images) : rectangleVu(vue);
     const L = 600, H = Math.round(L * rect.h / rect.l), e = L / rect.l;
     const toile = document.createElement('canvas');
     toile.width = L; toile.height = H;
@@ -893,7 +905,7 @@ const Styles = (() => {
     encodeur.debut(L, H, 1, ips);
     for (let k = 0; k < images.length; k++) {
       ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
-      ascii(ctx, images[k], rect, { ...opts, images });
+      ascii(ctx, images[k], rect, { ...opts, images, rect });
       const d = ctx.getImageData(0, 0, L, H).data;
       for (let i = 0; i < d.length; i += 4) { const p = proche(d[i], d[i + 1], d[i + 2]); d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; }
       encodeur.image(d);
@@ -905,31 +917,47 @@ const Styles = (() => {
   // Le film en MP4 (AV1), comme l'export de la page publique (web/exports.js, emballage web/mp4.js) : chaque image dessinée dans le style sur
   // une toile de [cote] × [cote], encodée par le VideoEncoder du navigateur ; cadence constante, 0,5 s sur la première image et 1,5 s sur la
   // dernière (images répétées : les lecteurs coupent un dernier échantillon long), une image clé toutes les 50. Rend un Blob.
+  // opts : { vertical (1080 × 1920, recadré ; sinon un carré de [cote]), codec ('h264' par défaut, ou 'av1'), programme (les images sont
+  // déjà dans l'ordre du sens de lecture, pauses comprises : pas de pause ajoutée), commentaire }.
   async function mp4(images, style, vue, opts, ips, avance, cote = 1000) {
     if (typeof VideoEncoder === 'undefined' || typeof construitMP4 === 'undefined') throw new Error('ce navigateur ne sait pas encoder de vidéo (WebCodecs)');
-    const surface = cote * cote;
-    let niveau = 16;
-    for (const [max, n] of [[147456, 0], [278784, 1], [665856, 4], [1065024, 5], [2359296, 8], [8912896, 12]]) if (surface <= max) { niveau = n; break; }
-    const config = { codec: `av01.0.${String(niveau).padStart(2, '0')}M.08`, width: cote, height: cote, bitrate: Math.round(3e6 * surface / 640000), framerate: ips, latencyMode: 'realtime' };
-    if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('ce navigateur ne sait pas fabriquer de l\'AV1 à cette taille');
+    const W = opts.vertical ? 1080 : cote, H = opts.vertical ? 1920 : cote, surface = W * H;
+    const h264 = opts.codec !== 'av1';
+    let niveau = 16, config = null;
+    if (h264) {   // profil High, sinon Main, sinon Baseline ; niveau 4.0 jusqu'à 8 192 macroblocs, 5.0 au-delà
+      const mb = Math.ceil(W / 16) * Math.ceil(H / 16), nv = mb <= 8192 ? '28' : '32';
+      for (const profil of ['6400', '4D40', '42E0']) {
+        const c = { codec: `avc1.${profil}${nv}`, width: W, height: H, avc: { format: 'avc' }, bitrate: Math.min(16e6, Math.max(2e6, Math.round(6e6 * surface / 640000))), framerate: ips, latencyMode: 'realtime' };
+        if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; }
+      }
+      if (!config) throw new Error('ce navigateur ne sait pas fabriquer de H.264 (sous Fedora : le paquet mozilla-openh264) ; choisis l\'AV1');
+    } else {
+      for (const [max, n] of [[147456, 0], [278784, 1], [665856, 4], [1065024, 5], [2359296, 8], [8912896, 12]]) if (surface <= max) { niveau = n; break; }
+      config = { codec: `av01.0.${String(niveau).padStart(2, '0')}M.08`, width: W, height: H, bitrate: Math.round(3e6 * surface / 640000), framerate: ips, latencyMode: 'realtime' };
+      if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('ce navigateur ne sait pas fabriquer de l\'AV1 à cette taille');
+    }
     const duree = Math.round(1000 / ips), n = images.length;
     const programme = [];
-    images.forEach((_, i) => { const fois = i === 0 ? Math.round(500 / duree) : i === n - 1 ? Math.round(1500 / duree) : 1; for (let r = 0; r < Math.max(1, fois); r++) programme.push(i); });
-    const rect = rectangleVu(vue);
-    const toile = document.createElement('canvas'); toile.width = toile.height = cote;
+    images.forEach((_, i) => { const fois = opts.programme ? 1 : i === 0 ? Math.round(500 / duree) : i === n - 1 ? Math.round(1500 / duree) : 1; for (let r = 0; r < Math.max(1, fois); r++) programme.push(i); });
+    const rect = opts.vertical ? rectangleVertical(images) : rectangleVu(vue);
+    const toile = document.createElement('canvas'); toile.width = W; toile.height = H;
     const ctx = toile.getContext('2d');
     const morceaux = [];
     let erreur = null;
-    const encodeur = new VideoEncoder({ output: (m) => { const o = new Uint8Array(m.byteLength); m.copyTo(o); morceaux.push({ octets: o, cle: m.type === 'key', ts: m.timestamp }); }, error: (e) => { erreur = e; } });
+    let description = null;
+    const encodeur = new VideoEncoder({ output: (m, meta) => {
+      const o = new Uint8Array(m.byteLength); m.copyTo(o); morceaux.push({ octets: o, cle: m.type === 'key', ts: m.timestamp });
+      if (!description && meta && meta.decoderConfig && meta.decoderConfig.description) description = new Uint8Array(meta.decoderConfig.description.slice ? meta.decoderConfig.description.slice(0) : meta.decoderConfig.description);
+    }, error: (e) => { erreur = e; } });
     try {
       encodeur.configure(config);
       let temps = 0;
       for (let k = 0; k < programme.length; k++) {
         if (erreur) throw erreur;
-        if (k === 0 || programme[k] !== programme[k - 1]) {   // une image répétée n'est pas redessinée
-          const e = cote / rect.l;
+        if (k === 0 || images[programme[k]] !== images[programme[k - 1]]) {   // une image répétée n'est pas redessinée
+          const e = W / rect.l;
           ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
-          dessine(ctx, images[programme[k]], style, vue, { ...opts, images });
+          dessine(ctx, images[programme[k]], style, vue, { ...opts, images, rect });
         }
         const cadre = new VideoFrame(toile, { timestamp: temps, duration: duree * 1000 });
         encodeur.encode(cadre, { keyFrame: k % 50 === 0 });
@@ -942,7 +970,8 @@ const Styles = (() => {
       if (erreur) throw erreur;
     } finally { try { encodeur.close(); } catch (e) { /* déjà fermé */ } }
     morceaux.sort((a, b) => a.ts - b.ts);
-    const octets = construitMP4({ largeur: cote, hauteur: cote, niveau, echantillons: morceaux.map((x) => ({ octets: x.octets, cle: x.cle, duree })), mentions: { commentaire: opts.commentaire || '' } });
+    const octets = construitMP4({ largeur: W, hauteur: H, niveau, codec: h264 ? 'h264' : 'av1', avcC: description,
+      echantillons: morceaux.map((x) => ({ octets: x.octets, cle: x.cle, duree })), mentions: { commentaire: opts.commentaire || '' } });
     return new Blob([octets], { type: 'video/mp4' });
   }
 

@@ -58,11 +58,11 @@ const motEnAscii = (lettres) => lettres.join('_');
 function nomDeFichier(lecteur, ext, suffixe = null) {
   const vue = NOMS_DE_VUE[lecteur.mode] || lecteur.mode;
   const mot = MODES_LIBRES.has(lecteur.mode) ? '' : motEnAscii(lecteur.lettres) + '-';
-  return `ardoise-${mot}${vue}-${suffixe || 'image' + (lecteur.indice() + 1)}.${ext}`;
+  return `ardoise-${mot}${vue}-${suffixe || 'image' + (lecteur.imageCourante() + 1)}.${ext}`;
 }
 
 // Les mentions, selon la nature de l'image : { titre, description, auteur?, licence? }.
-function mentions(lecteur, indice = lecteur.indice()) {
+function mentions(lecteur, indice = lecteur.imageCourante()) {
   const k = indice + 1, n = lecteur.images.length;
   if (MODES_LIBRES.has(lecteur.mode)) {
     const nom = lecteur.mode === 'escargot' ? 'L\'escargot : une spirale de rubans' : 'La floraison des Iris';
@@ -118,7 +118,7 @@ function dessineExport(c, lecteur, echelle, transparent, indice) {
   }
 }
 
-function canvasDExport(lecteur, echelle, transparent, indice = lecteur.indice()) {
+function canvasDExport(lecteur, echelle, transparent, indice = lecteur.imageCourante()) {
   const c = document.createElement('canvas');
   c.width = Math.round(lecteur.canvas.width * echelle);
   c.height = Math.round(lecteur.canvas.height * echelle);
@@ -127,7 +127,7 @@ function canvasDExport(lecteur, echelle, transparent, indice = lecteur.indice())
 }
 
 // Les octets du PNG de l'image `indice` du film, avec ses mentions (auteur et licence pour l'escargot et les iris).
-async function octetsPNG(lecteur, echelle, transparent, indice = lecteur.indice()) {
+async function octetsPNG(lecteur, echelle, transparent, indice = lecteur.imageCourante()) {
   const blob = await canvasEnBlob(canvasDExport(lecteur, echelle, transparent, indice));
   const m = mentions(lecteur, indice);
   const textes = [['Title', m.titre], ['Software', 'Ardoise à tresse (braid-blackboard)'], ['Source', URL_PROJET]];
@@ -191,15 +191,21 @@ async function exporteZipCles(lecteur, echelle, transparent, progres) {
   telecharge(construitZip(fichiers), nomDeFichier(lecteur, 'zip', 'images-cles'));
 }
 
-// ---------------------------------------------------------------- film MP4 AV1
+// ---------------------------------------------------------------- film MP4 (H.264 par défaut, AV1)
 
-// Le navigateur sait-il fabriquer de l'AV1 ? On le lui demande une fois ; sinon l'entrée du menu est grisée (tous les autres exports restent).
-const SAIT_FAIRE_DE_L_AV1 = (async () => {
-  try {
-    if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return false;
-    const s = await VideoEncoder.isConfigSupported({ codec: 'av01.0.04M.08', width: 800, height: 800, bitrate: 3e6, framerate: 25 });
-    return !!s.supported;
-  } catch (e) { return false; }
+// Ce que le navigateur sait fabriquer : on le lui demande une fois ; un codec absent est grisé dans le menu (les autres exports restent).
+// Le H.264 est le défaut (Instagram le recommande) ; Firefox l'encode par la bibliothèque OpenH264 du système (etude_film_denoue.md, § 11).
+const CODECS_DISPONIBLES = (async () => {
+  const essaie = async (config) => {
+    try {
+      if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return false;
+      return !!(await VideoEncoder.isConfigSupported(config)).supported;
+    } catch (e) { return false; }
+  };
+  return {
+    h264: await essaie({ codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 8e6, framerate: 25, avc: { format: 'avc' } }),
+    av1: await essaie({ codec: 'av01.0.04M.08', width: 800, height: 800, bitrate: 3e6, framerate: 25 }),
+  };
 })();
 
 // seq_level_idx du plus petit niveau AV1 dont la taille d'image maximale contient l'image (2.0, 2.1, 3.0, 3.1, 4.0, 5.0, 6.0).
@@ -207,6 +213,33 @@ function niveauAV1(largeur, hauteur) {
   const surface = largeur * hauteur;
   for (const [max, niveau] of [[147456, 0], [278784, 1], [665856, 4], [1065024, 5], [2359296, 8], [8912896, 12]]) if (surface <= max) return niveau;
   return 16;
+}
+
+// Le niveau H.264 (level_idc, en hexadécimal dans le nom du codec) d'après le nombre de macroblocs de 16 × 16 d'une image : 4.0 jusqu'à 8 192
+// (1920 × 1080, 1080 × 1920), 5.0 jusqu'à 22 080 (1600 × 1600 compris), 5.1 au-delà.
+function niveauH264(largeur, hauteur) {
+  const mb = Math.ceil(largeur / 16) * Math.ceil(hauteur / 16);
+  return mb <= 8192 ? '28' : mb <= 22080 ? '32' : '33';
+}
+
+// La configuration de l'encodeur : H.264 profil High (puis Main, puis Baseline si le navigateur ne propose pas le premier), ou AV1. Le
+// H.264 demande environ deux fois le débit de l'AV1 pour la même qualité.
+async function configurationVideo(codec, largeur, hauteur, ips) {
+  const surface = largeur * hauteur;
+  if (codec === 'av1') {
+    const niveau = niveauAV1(largeur, hauteur);
+    const config = { codec: `av01.0.${String(niveau).padStart(2, '0')}M.08`, width: largeur, height: hauteur,
+      bitrate: Math.max(1e6, Math.round(3e6 * surface / 640000)), framerate: ips, latencyMode: 'realtime' };
+    if ((await VideoEncoder.isConfigSupported(config)).supported) return { config, niveau };
+    throw new Error('ce navigateur ne sait pas fabriquer de l\'AV1 à cette taille');
+  }
+  const niveau = niveauH264(largeur, hauteur);
+  for (const profil of ['6400', '4D40', '42E0']) {
+    const config = { codec: `avc1.${profil}${niveau}`, width: largeur, height: hauteur, avc: { format: 'avc' },
+      bitrate: Math.min(16e6, Math.max(2e6, Math.round(6e6 * surface / 640000))), framerate: ips, latencyMode: 'realtime' };
+    if ((await VideoEncoder.isConfigSupported(config)).supported) return { config, niveau };
+  }
+  throw new Error('ce navigateur ne sait pas fabriquer de H.264 à cette taille (sous Fedora : le paquet mozilla-openh264)');
 }
 
 // Le bandeau de fin de l'escargot et des iris : « Ardoise à tresse — xysticus — CC BY 4.0 » (une vidéo se sépare facilement de ses métadonnées).
@@ -223,40 +256,81 @@ function dessineGenerique(c) {
   ctx.fillText('Ardoise à tresse — xysticus — CC BY 4.0', c.width / 2, c.height - haut / 2);
 }
 
-// Le film MP4 AV1 : chaque image du film est dessinée à l'échelle voulue, encodée par le VideoEncoder du navigateur, puis emballée (mp4.js).
-// 25 images par seconde (12,5 pour les iris) à cadence constante, 0,5 s sur la première image et 1,5 s sur la dernière (des images répétées) ;
-// une image clé toutes les 50 images.
-// Pour l'escargot et les iris, un générique de fin (2 s) suit la dernière image. `progres(i, n)` est appelé avant chaque image ;
-// `signal` (AbortSignal) interrompt le travail : l'encodeur est fermé, rien ne reste.
-async function exporteFilm(film, echelle, progres, signal) {
-  const libre = MODES_LIBRES.has(film.mode);
-  const largeur = Math.round(film.canvas.width * echelle), hauteur = Math.round(film.canvas.height * echelle);
-  if (largeur % 2 || hauteur % 2) throw new Error('la taille du film doit être paire');
-  const niveau = niveauAV1(largeur, hauteur);
-  const config = {
-    codec: `av01.0.${String(niveau).padStart(2, '0')}M.08`, width: largeur, height: hauteur,
-    bitrate: Math.max(1e6, Math.round(3e6 * largeur * hauteur / 640000)), framerate: film.ips, latencyMode: 'realtime',
-  };
-  const verdict = await VideoEncoder.isConfigSupported(config);
-  if (!verdict.supported) throw new Error('ce navigateur ne sait pas fabriquer de l\'AV1 à cette taille');
+// Le format vertical des réseaux sociaux (etude_film_denoue.md, § 10) : 1080 × 1920, recadré et zoomé au mieux. Le cadre est l'étendue de
+// tout ce qui est dessiné (lacets, trous, clou, au trait près) sur TOUTES les images du film : il ne bouge pas d'une image à l'autre. Le zoom
+// est le plus grand qui le fait tenir (marge de 4 %) sous le bandeau du titre et au-dessus de celui de la mention, centré.
+const VERTICAL = { largeur: 1080, hauteur: 1920 };
+function vueVerticale(film, bandeaux) {
+  const e = etendue(film.images), trait = 8;   // le demi-trait des lacets et le rayon des trous, à peu près
+  const x0 = e.x0 - trait, x1 = e.x1 + trait, y0 = e.y0 - trait, y1 = e.y1 + trait;
+  const haut = bandeaux ? 0.13 * VERTICAL.hauteur : 0, bas = bandeaux ? 0.07 * VERTICAL.hauteur : 0;
+  const L = VERTICAL.largeur * 0.92, H = (VERTICAL.hauteur - haut - bas) * 0.92;
+  const s = Math.min(L / (x1 - x0), H / (y1 - y0));
+  return { s, tx: VERTICAL.largeur / 2 - s * (x0 + x1) / 2, ty: haut + (VERTICAL.hauteur - haut - bas) / 2 - s * (y0 + y1) / 2 };
+}
 
-  // le programme du film : une entrée par image du FILM, toutes de la même durée (cadence constante). Les pauses (0,5 s sur la première image,
-  // 1,5 s sur la dernière, 2 s de générique pour l'escargot et les iris) sont des images répétées, pas un échantillon long : les lecteurs
-  // (VLC) ne respectent pas la durée du dernier échantillon et coupaient le film avant la fin ; une image répétée ne coûte que quelques octets.
+// Le texte des bandeaux, lisible sur le fond : sombre sur un fond clair, clair sur un fond sombre.
+function couleurSurFond(fond) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(fond || '#ffffff');
+  const lum = m ? (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) : 255;
+  return lum > 140 ? '#22262e' : '#f2f2f2';
+}
+
+// Une image du film en vertical : le dessin recadré, puis le titre (le mot, ou son inverse en dénouer) en haut et la mention en bas.
+function dessineVertical(c, film, vue, indice, bandeaux) {
+  const liste = listeDeTrace(film.images[indice], film.mode, vue, film.construction);
+  dessineListe(c, liste, 1);
+  if (!bandeaux) return;
+  const ctx = c.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = couleurSurFond(liste.fond);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const titre = titreDuSens(film.lettres, film.sens, nomMot);
+  let taille = 64;
+  ctx.font = `600 ${taille}px system-ui, sans-serif`;
+  while (ctx.measureText(titre).width > 0.9 * c.width && taille > 24) { taille -= 4; ctx.font = `600 ${taille}px system-ui, sans-serif`; }
+  ctx.fillText(titre, c.width / 2, 0.075 * c.height);
+  ctx.globalAlpha = 0.7;
+  ctx.font = `500 34px system-ui, sans-serif`;
+  ctx.fillText('Créé avec Ardoise à tresse', c.width / 2, c.height - 0.04 * c.height);
+  ctx.globalAlpha = 1;
+}
+
+// Le film MP4 : chaque image du programme (programme.js : l'ordre du sens de lecture, les pauses répétées) est dessinée au format voulu,
+// encodée par le VideoEncoder du navigateur (H.264 ou AV1), puis emballée (mp4.js). Cadence constante (25 images par seconde, 12,5 pour les
+// iris) ; une pause longue (1,5 s) sur le méandre complet et courte (0,5 s) sur l'identité, chaque fois que le sens y passe ; une image clé
+// toutes les 50 images. Pour l'escargot et les iris, un générique de fin (2 s) suit la dernière image. options : { echelle, format ('carre' ou
+// 'vertical'), bandeaux (vertical : titre et mention), codec ('h264' ou 'av1') }. `progres(i, n)` est appelé avant chaque image ; `signal`
+// (AbortSignal) interrompt le travail : l'encodeur est fermé, rien ne reste.
+async function exporteFilm(film, options, progres, signal) {
+  const libre = MODES_LIBRES.has(film.mode);
+  const vertical = options.format === 'vertical' && !libre;
+  const largeur = vertical ? VERTICAL.largeur : Math.round(film.canvas.width * options.echelle);
+  const hauteur = vertical ? VERTICAL.hauteur : Math.round(film.canvas.height * options.echelle);
+  if (largeur % 2 || hauteur % 2) throw new Error('la taille du film doit être paire');
+  const { config, niveau } = await configurationVideo(options.codec, largeur, hauteur, film.ips);
+  const vue = vertical ? vueVerticale(film, options.bandeaux) : null;
+
   const n = film.images.length;
   const image = Math.round(1000 / film.ips);
-  const repete = (ms) => Math.max(0, Math.round(ms / image) - 1);   // images en plus de l'image elle-même
-  const programme = [];
-  film.images.forEach((_, i) => {
-    const fois = 1 + (i === 0 ? repete(500) : i === n - 1 && !libre ? repete(1500) : 0);
-    for (let r = 0; r < fois; r++) programme.push({ i, duree: image, generique: false });
-  });
-  if (libre) for (let r = 0; r < 1 + repete(2000); r++) programme.push({ i: n - 1, duree: image, generique: true });
+  const ordre = film.ordre && film.ordre.length ? film.ordre : film.images.map((_, i) => i);
+  // (l'escargot et les iris : pas de pause sur la dernière image, le générique la suit)
+  const programme = programmeDuFilm(ordre, n, image, 500, libre ? 0 : 1500).map((p) => ({ ...p, generique: false }));
+  if (libre) for (let r = 0; r < Math.round(2000 / image); r++) programme.push({ i: n - 1, duree: image, generique: true });
 
   const morceaux = [];
+  let description = null;   // H.264 : la description avcC (SPS, PPS), donnée avec la première image
   let erreurEncodeur = null;
   const encodeur = new VideoEncoder({
-    output: (m) => { const octets = new Uint8Array(m.byteLength); m.copyTo(octets); morceaux.push({ octets, cle: m.type === 'key', ts: m.timestamp }); },
+    output: (m, meta) => {
+      const octets = new Uint8Array(m.byteLength); m.copyTo(octets);
+      morceaux.push({ octets, cle: m.type === 'key', ts: m.timestamp });
+      if (!description && meta && meta.decoderConfig && meta.decoderConfig.description) {
+        const d = meta.decoderConfig.description;
+        description = new Uint8Array(d instanceof ArrayBuffer ? d : d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
+      }
+    },
     error: (e) => { erreurEncodeur = e; },
   });
   const ferme = () => { try { if (encodeur.state !== 'closed') encodeur.close(); } catch (e) { /* déjà fermé */ } };
@@ -273,7 +347,8 @@ async function exporteFilm(film, echelle, progres, signal) {
       progres(k + 1, programme.length);
       const p = programme[k], avant = programme[k - 1];
       if (!avant || avant.i !== p.i || avant.generique !== p.generique) {   // une image répétée n'est pas redessinée
-        dessineExport(c, film, echelle, false, p.i);   // pas de transparence dans l'AV1 : le fond est plein
+        if (vertical) dessineVertical(c, film, vue, p.i, options.bandeaux);
+        else dessineExport(c, film, options.echelle, false, p.i);   // pas de transparence dans la vidéo : le fond est plein
         if (p.generique) dessineGenerique(c);
       }
       const cadre = new VideoFrame(c, { timestamp: temps, duration: p.duree * 1000 });
@@ -290,13 +365,14 @@ async function exporteFilm(film, echelle, progres, signal) {
     ferme();
   }
   if (morceaux.length !== programme.length) throw new Error(`l'encodeur a rendu ${morceaux.length} images au lieu de ${programme.length}`);
+  if (options.codec === 'h264' && !description) throw new Error('l\'encodeur H.264 n\'a pas donné sa description (avcC)');
   morceaux.sort((a, b) => a.ts - b.ts);
   const m = mentions(film, n - 1);
   const mentionsMP4 = libre
     ? { droits: `© xysticus, ${m.licence}`, titre: m.titre, commentaire: CITATION }
-    : { commentaire: m.description };
+    : { titre: `Tresse ${titreDuSens(film.lettres, film.sens || 'nouer', nomMot)}, vue « ${NOMS_DE_VUE[film.mode]} »`, commentaire: m.description };
   return construitMP4({
-    largeur, hauteur, niveau,
+    largeur, hauteur, niveau, codec: options.codec, avcC: description,
     echantillons: morceaux.map((x, k) => ({ octets: x.octets, cle: x.cle, duree: programme[k].duree })),
     mentions: mentionsMP4,
   });
@@ -371,7 +447,7 @@ function svgDeListe(liste, largeur, hauteur, m) {
 }
 
 function exporteSVG(lecteur, transparent) {
-  const liste = listeDeTrace(lecteur.images[lecteur.indice()], lecteur.mode, lecteur.vue, lecteur.construction);
+  const liste = listeDeTrace(lecteur.images[lecteur.imageCourante()], lecteur.mode, lecteur.vue, lecteur.construction);
   if (transparent) liste.fond = null;
   const texte = svgDeListe(liste, lecteur.canvas.width, lecteur.canvas.height, mentions(lecteur));
   telecharge(new Blob([texte], { type: 'image/svg+xml' }), nomDeFichier(lecteur, 'svg'));
@@ -388,14 +464,14 @@ function pourJSON(v) {
 }
 
 function exporteJSON(lecteur) {
-  const image = lecteur.images[lecteur.indice()];
+  const image = lecteur.images[lecteur.imageCourante()];
   const m = mentions(lecteur);
   const sortie = {};
   if (m.auteur) Object.assign(sortie, { auteur: m.auteur, licence: m.licence, source: URL_PROJET, citation: CITATION });
   else Object.assign(sortie, { cree_avec: 'Ardoise à tresse', source: URL_PROJET });
   if (!MODES_LIBRES.has(lecteur.mode)) Object.assign(sortie, { mot: lecteur.lettres.slice(), vue: NOMS_DE_VUE[lecteur.mode] });
   else sortie.vue = NOMS_DE_VUE[lecteur.mode];
-  sortie.image = lecteur.indice() + 1;
+  sortie.image = lecteur.imageCourante() + 1;
   sortie.images = lecteur.images.length;
   sortie.cadre = [lecteur.canvas.width, lecteur.canvas.height];
   if (lecteur.vue) sortie.zoom = { echelle: nombre3(lecteur.vue.s), tx: nombre3(lecteur.vue.tx), ty: nombre3(lecteur.vue.ty) };
@@ -426,8 +502,11 @@ function menuExport(lecteur) {
     `<button type="button" data-export="png">Image PNG</button>` +
     (libre ? '' : `<button type="button" data-export="svg">Image SVG</button>`) +
     `<button type="button" data-export="json">Données JSON</button>` +
-    `<label>Taille du film <select class="taille-film">${[1, 2].map((e) => `<option value="${e}"${e === 1 ? ' selected' : ''}>${lecteur.canvas.width * e} × ${lecteur.canvas.height * e}</option>`).join('')}</select></label>` +
-    `<button type="button" data-export="film" title="Un film MP4 (AV1), fabriqué par ton navigateur : rien n'est envoyé nulle part">Film MP4 AV1</button>` +
+    `<label>Format du film <select class="taille-film">${[1, 2].map((e) => `<option value="${e}"${e === 1 ? ' selected' : ''}>carré ${lecteur.canvas.width * e} × ${lecteur.canvas.height * e}</option>`).join('')}` +
+    (libre ? '' : `<option value="vertical">vertical 1080 × 1920, recadré (réseaux sociaux)</option>`) + `</select></label>` +
+    (libre ? '' : `<label class="ligne-bandeaux" hidden><input type="checkbox" class="bandeaux" checked> titre et mention</label>`) +
+    `<label>Codec <select class="codec"><option value="h264" selected>H.264 (Instagram, la plupart des lecteurs)</option><option value="av1">AV1 (plus léger)</option></select></label>` +
+    `<button type="button" data-export="film" title="Un film MP4, fabriqué par ton navigateur : rien n'est envoyé nulle part. Il suit le sens des films choisi (nouer, dénouer…)">Film MP4</button>` +
     `<p class="av1-export" hidden></p>` +
     (lecteur.aDesChapitres() ? `<button type="button" data-export="zip" title="Une image PNG par image clé : l'état de départ, puis l'état après chaque lettre">Images clés (zip, ${lecteur.chapitres.length} images)</button>` : '') +
     (libre ? `<p class="licence-export">Ces images sont sous licence <a href="${URL_CC_BY}" target="_blank" rel="noopener">CC BY 4.0</a> : cite xysticus et le projet (<a href="${URL_LICENCES}" target="_blank" rel="noopener">licences</a>).</p>` : '') +
@@ -445,11 +524,15 @@ function menuExport(lecteur) {
   const boutonFilm = zone.querySelector('button[data-export=film]');
   const phraseAV1 = zone.querySelector('.av1-export');
   let controle = null;   // l'AbortController de l'export en cours (le menu ne se ferme pas pendant ce temps ; Échap l'annule)
-  SAIT_FAIRE_DE_L_AV1.then((oui) => {
-    if (oui) return;
+  const choixCodec = zone.querySelector('.codec'), choixFormat = zone.querySelector('.taille-film'), ligneBandeaux = zone.querySelector('.ligne-bandeaux');
+  choixFormat.onchange = () => { if (ligneBandeaux) ligneBandeaux.hidden = choixFormat.value !== 'vertical'; };
+  CODECS_DISPONIBLES.then((dispo) => {
+    for (const o of choixCodec.options) if (!dispo[o.value]) { o.disabled = true; o.textContent += ' : indisponible ici'; }
+    if (!dispo.h264 && dispo.av1) choixCodec.value = 'av1';
+    if (dispo.h264 || dispo.av1) return;
     boutonFilm.disabled = true;
     boutonFilm.dataset.indisponible = '1';
-    phraseAV1.textContent = 'Ton navigateur ne sait pas fabriquer de l\'AV1 : essaie Firefox ou Chrome. Les autres exports restent disponibles.';
+    phraseAV1.textContent = 'Ton navigateur ne sait fabriquer ni H.264 ni AV1 : essaie Firefox ou Chrome. Les autres exports restent disponibles.';
     phraseAV1.hidden = false;
   });
   const ferme = (rendFocus) => {
@@ -487,15 +570,19 @@ function menuExport(lecteur) {
       try {
         if (b.dataset.export === 'film') {
           // une photo du film : un nouveau mot pendant l'export ne le mélange pas
-          const photo = { mode: lecteur.mode, images: lecteur.images, vue: lecteur.vue, construction: lecteur.construction, lettres: lecteur.lettres.slice(), canvas: lecteur.canvas, ips: lecteur.ips };
+          const photo = { mode: lecteur.mode, images: lecteur.images, vue: lecteur.vue, construction: lecteur.construction, lettres: lecteur.lettres.slice(), canvas: lecteur.canvas, ips: lecteur.ips,
+            sens: lecteur.sens, ordre: lecteur.ordre.slice() };
           barre.hidden = false;
-          const blob = await exporteFilm(photo, Number(menu.querySelector('.taille-film').value), (j, n) => {
+          const format = choixFormat.value;
+          const options = { format: format === 'vertical' ? 'vertical' : 'carre', echelle: format === 'vertical' ? 1 : Number(format),
+            bandeaux: !!ligneBandeaux && zone.querySelector('.bandeaux').checked, codec: choixCodec.value };
+          const blob = await exporteFilm(photo, options, (j, n) => {
             progression.textContent = `image ${j} sur ${n}…`;
             progression.hidden = false;
             barre.max = n;
             barre.value = j;
           }, controle.signal);
-          telecharge(blob, nomDeFichier(lecteur, 'mp4', 'film'));
+          telecharge(blob, nomDeFichier(lecteur, 'mp4', 'film' + (lecteur.sens && lecteur.sens !== 'nouer' ? '-' + lecteur.sens : '') + (options.format === 'vertical' ? '-vertical' : '')));
         } else if (b.dataset.export === 'png') await exportePNG(lecteur, echelle, transparent);
         else if (b.dataset.export === 'zip') {
           await exporteZipCles(lecteur, echelle, transparent, (j, n) => { progression.textContent = `image clé ${j} sur ${n}…`; progression.hidden = false; });

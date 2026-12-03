@@ -71,6 +71,17 @@ pour la triangulation, ils sont relevés pendant l'essai silencieux (`prepare_tr
 workflow `pages.yml` et de `web/deploie.sh` : en ajouter un autre oblige à les mettre à jour toutes les deux. Détail et suite des étapes :
 `etude_exploitation_des_images.md`.
 
+**Le sens des films, le format vertical et le H.264 (2026-12-03, `../etude_film_denoue.md`).** `web/programme.js` donne l'ordre des images d'un sens
+(`ordreDesImages`), les lettres jouées et leurs débuts (`lettresJouees`), le titre (`titreDuSens`) et le programme d'un export, pauses comprises
+(`programmeDuFilm`) ; le `Lecteur` d'`ardoise.js` joue `this.ordre` (ses positions ne sont plus des indices d'image : `imageCourante()` rend l'image du
+film calculé), et `exporteFilm` suit le même programme. Format vertical (`vueVerticale`, `dessineVertical`) : l'étendue de tout le film (`etendue`),
+zoomée dans 1080 × 1920 sous le bandeau du titre. H.264 : `avc1.6400xx` (High ; Main puis Baseline si besoin), niveau d'après le nombre de macroblocs
+(4.0 jusqu'à 1920 × 1080, 5.0 au-delà), `avc: { format: 'avc' }`, débit double de l'AV1. La description `avcC` que donne Firefox (OpenH264) a l'octet
+d'en-tête du SPS et du PPS en double, et ffmpeg la lisait de travers (« sps_id out of range ») : `construitMP4` la refait à partir du SPS et du PPS de
+la première image clé (`avcCDepuisImage`, `web/mp4.js`). Essais dans Firefox 161 : dénouer-nouer vertical H.264 de `1 -2` (241 images : 192 positions
+jouées et les pauses), nouer carré AV1 (146 images), dénouer 1600 × 1600 H.264 (niveau 5.0), relus par ffprobe et décodés par ffmpeg sans erreur.
+`web/programme.js` est dans les listes de fichiers à déployer (`.github/workflows/pages.yml`, `web/deploie.sh`).
+
 **Le film MP4 AV1 (2026-11-23).** `exporteFilm` (`web/exports.js`) dessine chaque image du film à l'échelle voulue (`dessineExport`), la confie au
 `VideoEncoder` du navigateur (AV1, `latencyMode: 'realtime'`, image clé toutes les 50 images, 3 Mb/s pour 800 × 800) et `construitMP4` (`web/mp4.js`)
 emballe les morceaux : `moov` avant `mdat`, un seul bloc d'échantillons, **cadence constante** (25 images par seconde, 12,5 pour les iris). Les

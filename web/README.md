@@ -80,9 +80,13 @@ factice hors du cadre, qui les faisait reculer à tort (diagramme et rubans). É
 - `ardoise.js` : lecture du mot (`1 -2 3`, `σ1 σ2^-1`, `σ₁σ₂⁻¹`, `s1^3`), MathML, diagramme classique, lecteurs de films ;
 - `exports.js` : le menu « ⤓ » de la barre de chaque lecteur : image en cours en PNG (1×, 2× ou 4×, fond transparent en option), SVG (polylignes
   simplifiées à 0,15 px, lignes de construction comprises) et données JSON, et, pour les vues d'un mot, un zip des images clés (une par début de
-  lettre, plus la dernière : `cle-0.png`…) et le film MP4 AV1 (fabriqué image par image par l'encodeur vidéo du navigateur, WebCodecs : Firefox ou
-  Chrome ; l'entrée est grisée ailleurs ; progression et bouton Annuler ; `Échap` annule ; les pauses sont des images répétées) ;
-- `mp4.js` : l'emballeur MP4 du film (un flux AV1, la boîte `av1C` fabriquée à partir du nom du codec et de l'en-tête de séquence, mentions de droits) ; l'escargot et les iris n'ont que le PNG et le JSON, et leurs fichiers
+  lettre, plus la dernière : `cle-0.png`…) et le film MP4, H.264 par défaut ou AV1 (fabriqué image par image par l'encodeur vidéo du navigateur,
+  WebCodecs : Firefox ou Chrome ; un codec absent est grisé ; progression et bouton Annuler ; `Échap` annule ; les pauses sont des images répétées), en
+  carré ou en vertical 1080 × 1920 recadré (réseaux sociaux) ;
+- `programme.js` : le sens des films (nouer, dénouer, nouer-dénouer, dénouer-nouer) : l'ordre des images, les lettres jouées, le titre, les pauses
+  d'un export ; partagé avec le banc d'essai (`../etude_film_denoue.md`) ;
+- `mp4.js` : l'emballeur MP4 du film (un flux AV1 ou H.264 ; la boîte `av1C` fabriquée à partir du nom du codec et de l'en-tête de séquence, la boîte
+  `avcC` refaite à partir du SPS et du PPS de la première image clé ; mentions de droits) ; l'escargot et les iris n'ont que le PNG et le JSON, et leurs fichiers
   portent la licence CC BY 4.0 et le nom de l'auteur (`LICENCES.md`). Tout se fait dans le navigateur ;
 - `travail.js` : le Web Worker (image fixe, puis images du film envoyées une à une) ;
 - `ardoise_lib.js` : produit par `construit.sh`, suivi par git (quelque 167 Ko) ;
@@ -104,6 +108,12 @@ commandes de lecture plus grandes, infobulle en feuille collée en bas de l'écr
 
 ## Le lecteur, les chapitres et les exports
 
+**Le sens des films** (menu « Sens des films » sous le mot, `?sens=…`, le dernier choix est gardé dans le navigateur) : *nouer* (le film tel qu'il est
+calculé, par défaut), *dénouer* (le même film à l'envers : la tresse inverse w⁻¹ agissant sur le méandre complet, un vrai film de w⁻¹), *nouer-dénouer*
+et *dénouer-nouer* (des allers-retours, qui se rejouent en boucle sans couture). Rien n'est recalculé : seul l'ordre des images change, pour les quatre
+vues d'un mot (pas pour l'escargot et les iris), dans le lecteur comme dans le film exporté. Les chapitres suivent : en dénouer, les boutons portent les
+lettres de w⁻¹ (σ₂σ₁⁻¹ pour σ₁σ₂⁻¹), précédés du titre (σ₁σ₂⁻¹)⁻¹. Raisons et détail : `../etude_film_denoue.md`.
+
 Chaque film (lacets, diagramme, rubans, triangulation, escargot, iris) a la même barre sous le cadre :
 
 - `|◀` et `▶|` avancent d'une image (l'appui prolongé répète ; ← / → au clavier quand le cadre a le focus) ; ⏸ / ▶ lance ou arrête ; la glissière ; la case
@@ -112,9 +122,13 @@ Chaque film (lacets, diagramme, rubans, triangulation, escargot, iris) a la mêm
   la lettre** ; la lettre en cours est en surbrillance ; des repères sur la glissière marquent les débuts de chapitre ; Maj + ← / → saute de lettre en
   lettre. OCaml donne les débuts (champ `chapitres` de l'image 0 : `avec_chapitres` dans `ocaml/web/ardoise_web.ml`) ;
 - **⤓ exporter** l'image en cours : *Image PNG* (1×, 2× ou 4× la taille du cadre, fond transparent en option), *Image SVG* (les quatre vues d'un mot),
-  *Données JSON* (les polylignes), *Images clés (zip)* (une image par début de lettre, plus la dernière ; les vues d'un mot) et *Film MP4 AV1* (800 × 800 ou 1600 × 1600).
-  Tout est fabriqué par le navigateur ; l'entrée du film est grisée si le navigateur ne sait pas faire d'AV1. Sous Windows, certains lecteurs ne lisent pas
-  l'AV1 sans l'« extension vidéo AV1 » : VLC et les navigateurs, si.
+  *Données JSON* (les polylignes), *Images clés (zip)* (une image par début de lettre, plus la dernière ; les vues d'un mot) et *Film MP4* :
+  format carré (800 × 800 ou 1600 × 1600) ou **vertical 1080 × 1920, recadré** (pour les réseaux sociaux : le cadre est l'étendue du méandre sur tout
+  le film, zoomé au mieux dans la largeur ; « titre et mention » ajoute le mot en haut, avec l'exposant négatif en dénouer, et « Créé avec Ardoise à
+  tresse » en bas), codec **H.264** (par défaut : Instagram, la plupart des lecteurs) ou **AV1** (plus léger), dans le sens choisi (pause longue sur le
+  méandre complet, courte sur l'identité). Tout est fabriqué par le navigateur ; un codec que le navigateur ne sait pas faire est grisé (le H.264 de
+  Firefox sous Fedora : le paquet `mozilla-openh264`). Sous Windows, certains lecteurs ne lisent pas l'AV1 sans l'« extension vidéo AV1 » : VLC et
+  les navigateurs, si ; sous Fedora, le VLC des dépôts officiels ne lit pas forcément le H.264.
 
 Les exports de l'escargot et des iris portent la licence CC BY 4.0 et le nom de l'auteur (`../LICENCES.md`). Les fichiers : `exports.js`, `mp4.js` (ci-dessous).
 Décisions et raisons : `../etude_exploitation_des_images.md` ; détail technique : `../docs/page_web.md`.
