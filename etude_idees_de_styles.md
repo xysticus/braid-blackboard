@@ -47,11 +47,13 @@ Les voies ferrées (train tracks) ont été écartées comme style : leur calcul
 - **Afficheur à LED** : une grille de LED rondes éteintes ; les lacets allument les LED qu'ils traversent (une couleur par lacet) ; trous en LED éteintes
   cernées d'un anneau blanc, clou en LED blanche ; titre et générateurs en points lumineux.
 
+- **Point de croix** : une toile aida crème ; chaque case traversée par un lacet reçoit un point de croix (une couleur de fil par lacet) ; trous en œillets
+  de laiton, clou en bouton de nacre ; titre, générateurs et frise brodés en points de croix.
+
 ## Idées pas encore faites
 
 | Style | Le rendu | Les lacets se distinguent par | Trous et clou | Difficulté |
 |---|---|---|---|---|
-| **Point de croix** | des X de fil sur une toile à trous réguliers | la couleur du fil | trous en œillets, clou en bouton ; titre brodé | facile (la grille du pixel art sert de base) |
 | **Light painting** | traces de lumière en pose longue, qui s'additionnent là où elles se croisent | la couleur de la lumière | trous en points d'accroche, clou en lampe | facile |
 | **Papier découpé** | bandes de papier superposées avec ombres portées, en couches | la couleur du papier | trous en œillets, clou en bouton-pression | moyenne |
 | **Gravure à l'eau-forte** | traits hachurés à la plume, encre sépia sur papier crème | la hachure (comme les pointillés de la chambre à bulles) | trous en taches d'encre, clou en cartouche | moyenne |

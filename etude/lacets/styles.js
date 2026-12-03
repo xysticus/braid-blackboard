@@ -14,7 +14,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 }, vitrail: { brins: 5, lettres: 14 }, aquarelle: { brins: 5, lettres: 14 }, led: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 }, vitrail: { brins: 5, lettres: 14 }, aquarelle: { brins: 5, lettres: 14 }, led: { brins: 5, lettres: 14 }, pointcroix: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -2323,6 +2323,101 @@ const Styles = (() => {
     },
   };
 
+  // ------------------------------------------------------------ le point de croix
+
+  // Du point de croix sur une toile aida : une toile crème à petits trous réguliers (dessinée une fois par cadrage) ; chaque case que traverse un
+  // lacet reçoit un point de croix, deux brins de coton en X (celui du dessous plus sombre, celui du dessus plus clair avec un reflet), une
+  // couleur de fil par lacet ; mêmes cases et même écarteur que le pixel art. Les trous sont des œillets de laiton (un anneau, un trou sombre),
+  // le clou un bouton de nacre à quatre trous. Le titre, les générateurs et le décor sont brodés en points de croix. La taille du point suit
+  // le menu « grain » (8 px par case au grain moyen).
+  const FIL = ['#c0392b', '#2e6da4', '#e0a82e', '#3d8b5e', '#7d4a9e', '#e07b39', '#1f9aa8', '#d6558a'];
+  let aidaMemo = { cle: '', toile: null };
+  function toileAida(rect, echelle, u) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle, u].join(',');
+    if (aidaMemo.cle === cle) return aidaMemo.toile;
+    const t = document.createElement('canvas'); t.width = Math.ceil(rect.l * echelle); t.height = Math.ceil(rect.h * echelle);
+    const c = t.getContext('2d');
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    c.fillStyle = '#ece2cb'; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    for (let j = 0; j < Math.ceil(rect.h / u); j++) for (let i = 0; i < Math.ceil(rect.l / u); i++) {   // le tissage : chaque case, un bloc de fils
+      const x = rect.x0 + i * u, y = rect.y0 + j * u, v = alea(i, j + 5300);
+      c.fillStyle = `rgba(${v < 0.5 ? '255, 250, 235' : '120, 95, 50'}, ${0.04 + 0.07 * Math.abs(v - 0.5)})`; c.fillRect(x, y, u, u);
+      c.strokeStyle = 'rgba(150, 128, 88, 0.30)'; c.lineWidth = Math.max(0.4, 0.06 * u);
+      c.beginPath(); c.moveTo(x, y + 0.5 * u); c.lineTo(x + u, y + 0.5 * u); c.moveTo(x + 0.5 * u, y); c.lineTo(x + 0.5 * u, y + u); c.stroke();
+    }
+    for (let j = 0; j <= Math.ceil(rect.h / u); j++) for (let i = 0; i <= Math.ceil(rect.l / u); i++) {   // les trous de la toile, aux coins des cases
+      const x = rect.x0 + i * u, y = rect.y0 + j * u;
+      c.fillStyle = '#6b5d44'; c.beginPath(); c.arc(x, y, 0.1 * u, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = 'rgba(255, 250, 235, 0.5)'; c.beginPath(); c.arc(x + 0.045 * u, y + 0.05 * u, 0.04 * u, 0, 2 * Math.PI); c.fill();
+    }
+    aidaMemo = { cle, toile: t };
+    return t;
+  }
+  function croix(ctx, x, y, s, c) {   // un point de croix de côté s : le brin « / » dessous, le brin « \ » dessus
+    const h = 0.42 * s, w = Math.max(1, 0.3 * s);
+    ctx.lineCap = 'round';
+    const brin = (a, b, couleur, largeur, dx = 0, dy = 0) => { ctx.strokeStyle = couleur; ctx.lineWidth = largeur; ctx.beginPath(); ctx.moveTo(x + a[0] + dx, y + a[1] + dy); ctx.lineTo(x + b[0] + dx, y + b[1] + dy); ctx.stroke(); };
+    brin([-h, h], [h, -h], 'rgba(40, 25, 10, 0.28)', w * 1.05, 0.05 * s, 0.07 * s);   // l'ombre sur la toile
+    brin([-h, h], [h, -h], fonce(c, 0.28), w);
+    brin([-h, h], [h, -h], eclaircit(c, 0.12), w * 0.3, -0.05 * w, -0.05 * w);
+    brin([-h, -h], [h, h], 'rgba(30, 18, 5, 0.35)', w * 1.05, 0.04 * s, 0.06 * s);   // l'ombre du brin du dessus sur celui du dessous
+    brin([-h, -h], [h, h], c, w);
+    brin([-h, -h], [h, h], eclaircit(c, 0.5), w * 0.28, -0.06 * w, -0.1 * w);
+  }
+  function pointCroix(ctx, image, rect, opts) {
+    // la case rapetisse, pour tout le film, quand deux trous se croisent de près : l'écarteur laisse alors au moins 0,391 q / u cases autour d'un
+    // trou (q : la plus petite distance entre deux trous, en px) ; il en faut 1,66 : l'œillet (0,15), le point (0,8), et la demi-diagonale d'une
+    // case (0,71 : le centre d'une case peut être plus près du trou que le point que l'écarteur a repoussé)
+    const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity, u0 = 8 * (GRAIN_OBJETS[opts.grain] || 1), u = Math.min(u0, Math.max(3, 0.23 * q));
+    const echelle = Math.max(1, ctx.getTransform().a), m = toileAida(rect, echelle, u);
+    ctx.drawImage(m, rect.x0, rect.y0, m.width / echelle, m.height / echelle);
+    const cols = Math.ceil(rect.l / u), lignes = Math.ceil(rect.h / u);
+    const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
+    const trous = paires(image.trous).map(([x, y]) => versGrille(x, y)), ecarte = ecarteur(trous, 3.8);
+    ctx.save();
+    image.lacets.forEach((p, n) => {
+      const c = FIL[(image.indices ? image.indices[n] : n) % FIL.length];
+      for (const ch of chemins(Array.from(p), versGrille, ecarte, cols, lignes).map(sansCoins)) for (const [i, j] of ch) croix(ctx, rect.x0 + (i + 0.5) * u, rect.y0 + (j + 0.5) * u, u, c);
+    });
+    trous.forEach(([gx, gy], i) => {   // les œillets : un anneau de laiton et un trou sombre (plus petits quand deux trous se croisent de près)
+      const bord = Math.min(2.3, Math.max(0.15, ecarte.rayons[i] - 3.3)) * u, x = rect.x0 + gx * u, y = rect.y0 + gy * u;
+      ctx.fillStyle = 'rgba(40, 25, 10, 0.3)'; ctx.beginPath(); ctx.arc(x + 0.08 * bord, y + 0.12 * bord, bord, 0, 2 * Math.PI); ctx.fill();
+      const g = ctx.createRadialGradient(x - 0.35 * bord, y - 0.4 * bord, 0.1 * bord, x, y, bord);
+      g.addColorStop(0, '#fff0b8'); g.addColorStop(0.5, '#c9a43a'); g.addColorStop(1, '#7d5f17');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, bord, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = '#17110a'; ctx.beginPath(); ctx.arc(x, y, 0.56 * bord, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 240, 190, 0.7)'; ctx.lineWidth = Math.max(0.6, 0.07 * bord); ctx.beginPath(); ctx.arc(x, y, 0.56 * bord, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    });
+    for (const [x, y] of paires(image.clou)) {   // le bouton de nacre à quatre trous
+      const r = 1.1 * u;
+      ctx.fillStyle = 'rgba(40, 25, 10, 0.3)'; ctx.beginPath(); ctx.arc(x + 0.12 * r, y + 0.16 * r, r, 0, 2 * Math.PI); ctx.fill();
+      const g = ctx.createRadialGradient(x - 0.3 * r, y - 0.35 * r, 0.1 * r, x, y, r); g.addColorStop(0, '#fffaf0'); g.addColorStop(0.6, '#e8dfcc'); g.addColorStop(1, '#b3a78d');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = '#a89c80'; ctx.lineWidth = Math.max(0.6, 0.05 * r); ctx.beginPath(); ctx.arc(x, y, 0.74 * r, 0, 2 * Math.PI); ctx.stroke();
+      ctx.fillStyle = '#6e6249'; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { ctx.beginPath(); ctx.arc(x + a * 0.26 * r, y + b * 0.26 * r, 0.12 * r, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    ctx.restore();
+    return u < u0 - 1e-9;
+  }
+  function croixTexte(ctx, texte, x, y, h, c, alpha) {   // du texte brodé : une police à chasse fixe, un point de croix par pixel plein
+    const pas = Math.max(3.4, h / 9), m = masqueDeTexte(texte, h / pas, MONO, 1, 800);
+    ctx.save(); ctx.globalAlpha = alpha;
+    for (let j = 0; j < m.h; j++) for (let i = 0; i < m.larg; i++) if (m.plein(i, j)) croix(ctx, x + (i - m.larg / 2) * pas, y + (j - m.h / 2) * pas, pas, c);
+    ctx.restore();
+  }
+  HABILLAGES.pointcroix = {
+    etire: 1.25,
+    titre(ctx, texte, cx, cy, h) { croixTexte(ctx, texte, cx, cy, h, FIL[0], 1); },
+    decor(ctx, x0, x1, y) {   // une frise : un zigzag de points de croix, deux couleurs qui alternent
+      const s = 5.2;
+      for (let x = x0, k = 0; x <= x1; x += s, k++) croix(ctx, x, y + (Math.abs((k % 8) - 4) - 2) * s * 0.9, s, FIL[k % 2 ? 1 : 2]);
+    },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      croixTexte(ctx, texte, x, y, h, FIL[c % FIL.length], courante ? 1 : 0.55);
+      if (courante) for (let xx = x - h * 1.1, k = 0; xx <= x + h * 1.1; xx += 4.6, k++) croix(ctx, xx, y + h * 0.95, 4.6, FIL[c % FIL.length]);
+    },
+  };
+
   // ------------------------------------------------------------ l'entrée
 
   // Le style peut-il dessiner cette image de ce mot ? Rend null si oui, sinon la raison.
@@ -2330,7 +2425,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie', vitrail: 'vitrail', aquarelle: 'aquarelle', led: 'afficheur à LED' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie', vitrail: 'vitrail', aquarelle: 'aquarelle', led: 'afficheur à LED', pointcroix: 'point de croix' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -2355,6 +2450,7 @@ const Styles = (() => {
     else if (style === 'vitrail') { if (vitrail(ctx, image, rect, opts)) message = 'bandes plus fines : deux trous se croisent de près dans ce film'; }
     else if (style === 'aquarelle') { if (aquarelle(ctx, image, rect, opts)) message = 'lavis plus fins : deux trous se croisent de près dans ce film'; }
     else if (style === 'led') led(ctx, image, rect, opts);
+    else if (style === 'pointcroix') { if (pointCroix(ctx, image, rect, opts)) message = 'points plus petits : deux trous se croisent de près dans ce film'; }
     if (opts.bandeaux && HABILLAGES[style]) bandeauxGeneriques(ctx, rect, opts, style);   // le titre et les générateurs, en format vertical
     return message;
   }

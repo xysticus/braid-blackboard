@@ -592,3 +592,14 @@ les LED qu'ils traversent (une couleur par lacet, un halo, un cœur presque blan
 trous sont des LED éteintes cernées d'un anneau blanc, le clou une LED blanche ; titre, générateurs et décor (une rangée de LED en chenillard) écrits en
 points lumineux. Vérifié par le calcul sur trois films et trois tailles : aucune LED allumée ne touche un anneau (marge d'au moins 0,19 cellule) ; un
 premier anneau, trop grand, mordait de 0,11 cellule au gros grain avec des trous très proches : il laisse maintenant la place d'une LED entière.
+
+**Le point de croix** (2026-12-03, demande de l'utilisateur ; `?style=pointcroix`, titre par défaut « Point de croix », taille par le menu « grain » :
+8 px par case, 16 au grain « très gros »). Une toile aida crème (tissage par blocs de fils, petits trous aux coins des cases, dessinée une fois par
+cadrage) ; chaque case traversée par un lacet reçoit un point de croix, deux brins de coton en X (celui du dessous plus sombre, celui du dessus plus
+clair avec un reflet, ombres sur la toile), une couleur de fil par lacet ; mêmes cases et même écarteur que le pixel art et l'afficheur à LED ; les
+trous sont des œillets de laiton (un anneau, un trou sombre), le clou un bouton de nacre à quatre trous ; titre, générateurs et frise (un zigzag de
+points de deux couleurs) sont brodés en points de croix, une rangée de points sous le générateur en cours. Vérifié par le calcul sur trois films et
+quatre tailles de case : aucun point de croix ne touche un œillet (marge d'au moins 0,26 case au grain « très gros »). Au gros grain, avec des trous très
+proches, l'anneau mordait de 0,02 à 0,48 case : il laisse maintenant la place d'un point entier, et la case rapetisse pour tout le film quand deux
+trous se croisent de près (16 px → 11,5 px au pire ; une remarque le dit). Piège : le centre d'une case peut être jusqu'à 0,71 case plus près du trou
+que le point que l'écarteur a repoussé ; un premier calcul de la case l'oubliait.
