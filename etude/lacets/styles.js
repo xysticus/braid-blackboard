@@ -1351,8 +1351,8 @@ const Styles = (() => {
         ctx.save(); ctx.strokeStyle = BULLES.trait; ctx.globalAlpha = courante ? 1 : 0.6; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.shadowColor = BULLES.halo; ctx.shadowBlur = 3;
         ctx.setLineDash(BULLES.motifs[c % BULLES.motifs.length]); ctx.beginPath(); ctx.moveTo(x - h * 1.1, y + h * 0.85); ctx.lineTo(x + h * 1.1, y + h * 0.85); ctx.stroke(); ctx.restore();
       },
-      // « Chambre à bulles » par défaut, « Particules » s'il ne tient pas
-      remplace(texte, largeur, ctx, h) { ctx.font = `700 ${Math.round(h)}px Georgia, serif`; return texte === 'Chambre à bulles' && ctx.measureText(texte).width * 1.15 > largeur ? 'Particules' : texte; },
+      // « Chambre à bulles » par défaut, « Particules » s'il ne se lit pas, même sur deux lignes
+      defaut: 'Chambre à bulles', remplacant: 'Particules',
     },
     allumettes: {
       titre(ctx, texte, cx, cy, h) {   // des lettres de bois clair cernées de brun
@@ -1446,13 +1446,15 @@ const Styles = (() => {
     ctx.save();
     ctx.beginPath(); ctx.rect(rect.x0, rect.y0, rect.l, rect.h); ctx.clip();
     let texte = opts.titre || '';
-    if (H.remplace) texte = H.remplace(texte, P.x1 - P.x0, ctx, P.titre.h);
     H.decor(ctx, P.x0, P.x1, P.titre.decorHaut);
     // un titre long rapetisse pour tenir entre les bouts des décors (lettres élargies de 15 % par les titres en points)
     // trop petit (moins de 60 % de la hauteur prévue) : sur deux lignes, coupées à l'espace le plus proche du milieu
     const ajuste = (lignes, hMax) => { ctx.font = `700 ${Math.round(hMax)}px Georgia, serif`; return Math.min(hMax, ...lignes.map((l) => hMax * (P.x1 - P.x0) / (ctx.measureText(l).width * 1.2))); };
     let lignes = [texte], h = ajuste(lignes, P.titre.h);
     if (h < 0.6 * P.titre.h && texte.includes(' ')) { lignes = enLignes(texte); h = ajuste(lignes, 0.62 * P.titre.h); }
+    // la chambre à bulles : « Particules » seulement si « Chambre à bulles » ne se lit pas, même sur deux lignes (le titre affiché est alors
+    // celui du champ, ou ce remplaçant si le champ garde le titre par défaut)
+    if (H.remplacant && texte === H.defaut && h < 0.45 * P.titre.h) { texte = H.remplacant; lignes = [texte]; h = ajuste(lignes, P.titre.h); }
     if (texte) lignes.forEach((l, i) => H.titre(ctx, l, P.cx, P.titre.cy + (lignes.length === 1 ? 0 : (i - 0.5) * 1.15 * h), h));
     H.decor(ctx, P.x0, P.x1, P.titre.decorBas);
     const t = opts.ticker;
