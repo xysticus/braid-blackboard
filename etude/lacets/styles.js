@@ -14,7 +14,7 @@
 const Styles = (() => {
   // ------------------------------------------------------------ commun
 
-  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
+  const LIMITES = { ascii: { brins: 5, lettres: 8 }, pixels: { brins: 5, lettres: 10 }, mosaique: { brins: 5, lettres: 10 }, pointillisme: { brins: 5, lettres: 10 }, feutre: { brins: 5, lettres: 10 }, laine: { brins: 5, lettres: 10 }, bulles: { brins: 5, lettres: 14 }, allumettes: { brins: 5, lettres: 14 }, perles: { brins: 5, lettres: 14 }, chainettes: { brins: 5, lettres: 14 }, neon: { brins: 5, lettres: 14 }, oscilloscope: { brins: 5, lettres: 14 }, circuit: { brins: 5, lettres: 14 }, vannerie: { brins: 5, lettres: 14 } };   // ASCII : 4 brins et 6 lettres jusqu'au 2026-12-02 (5 brins passent bien)
 
   // La partie de l'image (coordonnées 800 × 800) que montre la vue du banc (zoom de calculeVue).
   function rectangleVu(v) {
@@ -1031,10 +1031,20 @@ const Styles = (() => {
   // allumettes, maillons, épaisseur et pointillé des traces), 1 au grain moyen. Quand deux trous se croisent de près, tout rapetisse pour le
   // film entier de la même fraction `fr` (reduit : fr < 1), à partir de la taille choisie.
   const GRAIN_OBJETS = { fin: 0.7, moyen: 1, gros: 1.45, tresgros: 2 };
+  const memoireTE = new Map();   // les 16 derniers résultats : la traînée de l'oscilloscope redessine les huit images d'avant à chaque image
   function traitsEcartes(image, rect, opts, E, rmin, rmax) {
     const q = opts.images ? plusPetiteDistance(opts.images, 1) : Infinity;
     const g = GRAIN_OBJETS[opts.grain] || 1;
     const fr = Math.min(1, Math.max(0.25, (0.391 * q - 1.2) / ((E + rmin) * g)));
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, g, fr, E, rmin, rmax, image.ident ? image.ident.join('') : ''].join(',');
+    const memo = memoireTE.get(image);
+    if (memo && memo.cle === cle) return memo.T;
+    const T = calculeTraitsEcartes(image, rect, opts, E, rmin, rmax, g, fr);
+    memoireTE.delete(image); memoireTE.set(image, { cle, T });
+    if (memoireTE.size > 16) memoireTE.delete(memoireTE.keys().next().value);
+    return T;
+  }
+  function calculeTraitsEcartes(image, rect, opts, E, rmin, rmax, g, fr) {
     const f = g * fr;
     const u = 2 * f;
     const versGrille = (x, y) => [(x - rect.x0) / u, (y - rect.y0) / u];
@@ -1489,10 +1499,11 @@ const Styles = (() => {
     ctx.save();
     ctx.beginPath(); ctx.rect(rect.x0, rect.y0, rect.l, rect.h); ctx.clip();
     let texte = opts.titre || '';
+    if (H.fondTitre) H.fondTitre(ctx, P);
     H.decor(ctx, P.x0, P.x1, P.titre.decorHaut);
     // un titre long rapetisse pour tenir entre les bouts des décors (lettres élargies de 15 % par les titres en points)
     // trop petit (moins de 60 % de la hauteur prévue) : sur deux lignes, coupées à l'espace le plus proche du milieu
-    const ajuste = (lignes, hMax) => { ctx.font = `700 ${Math.round(hMax)}px Georgia, serif`; return Math.min(hMax, ...lignes.map((l) => hMax * (P.x1 - P.x0) / (ctx.measureText(l).width * 1.2))); };
+    const ajuste = (lignes, hMax) => { ctx.font = `700 ${Math.round(hMax)}px Georgia, serif`; return Math.min(hMax, ...lignes.map((l) => hMax * (P.x1 - P.x0) / (ctx.measureText(l).width * (H.etire || 1.2)))); };
     let lignes = [texte], h = ajuste(lignes, P.titre.h);
     if (h < 0.6 * P.titre.h && texte.includes(' ')) { lignes = enLignes(texte); h = ajuste(lignes, 0.62 * P.titre.h); }
     // la chambre à bulles : « Particules » seulement si « Chambre à bulles » ne se lit pas, même sur deux lignes (le titre affiché est alors
@@ -1501,9 +1512,543 @@ const Styles = (() => {
     if (texte) lignes.forEach((l, i) => H.titre(ctx, l, P.cx, P.titre.cy + (lignes.length === 1 ? 0 : (i - 0.5) * 1.15 * h), h));
     H.decor(ctx, P.x0, P.x1, P.titre.decorBas);
     const t = opts.ticker;
+    if (t && H.fondTicker) H.fondTicker(ctx, P);
     if (t) fileDesGenerateurs(ctx, P, t, (txt, x, y, h, j, courante) => H.lettre(ctx, txt, x, y, h, t.couleurs && t.couleurs[j] !== undefined ? t.couleurs[j] : 0, courante));
     ctx.restore();
   }
+
+  // ------------------------------------------------------------ le néon
+
+  // Des tubes de verre lumineux fixés sur un mur de briques sombres : un halo coloré qui bave sur le mur, un cœur presque blanc, de petites
+  // pinces sombres de loin en loin ; une couleur de gaz par lacet. Les trous sont des ampoules, le clou un boîtier d'alimentation.
+  const NEON = {
+    joint: '#120d10', brique: ['#2a1a1c', '#33201f', '#241618', '#2e1c22', '#38231f'],
+    gaz: ['#ff2d95', '#19e6ff', '#39ff88', '#ff9a1f', '#b86bff', '#ffe94d', '#ff4040', '#5b86ff'],
+    ampoules: ['#fff1c2', '#d9f0ff', '#ffe3a0', '#f2e8ff', '#e6ffe0'],
+  };
+  let murNeon = { cle: '', toile: null };
+  function mur(rect, echelle) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle].join(',');
+    if (murNeon.cle === cle) return murNeon.toile;
+    const t = document.createElement('canvas'); t.width = Math.ceil(rect.l * echelle); t.height = Math.ceil(rect.h * echelle);
+    const c = t.getContext('2d');
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    c.fillStyle = NEON.joint; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    const bl = 26, bh = 11;
+    for (let j = Math.floor(rect.y0 / bh); j < Math.ceil((rect.y0 + rect.h) / bh); j++) {
+      const decal = (j % 2) * bl / 2;
+      for (let i = Math.floor((rect.x0 - decal) / bl) - 1; i * bl + decal < rect.x0 + rect.l; i++) {
+        c.fillStyle = nuances(NEON.brique[Math.floor(alea(i, j) * NEON.brique.length)])[Math.floor(alea(j, i + 5) * 7)];
+        c.fillRect(i * bl + decal + 0.8, j * bh + 0.8, bl - 1.6, bh - 1.6);
+      }
+    }
+    const cx = rect.x0 + rect.l / 2, cy = rect.y0 + rect.h / 2, g = c.createRadialGradient(cx, cy, Math.min(rect.l, rect.h) * 0.2, cx, cy, Math.hypot(rect.l, rect.h) * 0.55);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0)'); g.addColorStop(1, 'rgba(0, 0, 0, 0.72)');
+    c.fillStyle = g; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    murNeon = { cle, toile: t };
+    return t;
+  }
+  const traceLigne = (ctx, pts, pas = 1) => {
+    ctx.beginPath();
+    pts.forEach(([x, y], j) => { if (j % pas === 0 || j === pts.length - 1) (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); });
+    ctx.stroke();
+  };
+  function neon(ctx, image, rect, opts) {
+    const echelle = Math.max(1, ctx.getTransform().a), m = mur(rect, echelle);
+    ctx.drawImage(m, rect.x0, rect.y0, m.width / echelle, m.height / echelle);
+    const T = traitsEcartes(image, rect, opts, 2.6, 2.5, 6), f = T.f;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const gaz = (l) => NEON.gaz[l.idx % NEON.gaz.length];
+    ctx.globalCompositeOperation = 'lighter';   // les halos s'ajoutent à la lumière du mur
+    for (const [w, a] of [[17, 0.06], [10, 0.1], [6, 0.2]]) for (const l of T.lacets) if (l.pts.length > 1) { ctx.strokeStyle = gaz(l); ctx.globalAlpha = a; ctx.lineWidth = w * f; traceLigne(ctx, l.pts); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    for (const l of T.lacets) {
+      if (l.pts.length < 2) continue;
+      ctx.strokeStyle = gaz(l); ctx.lineWidth = 3.3 * f; traceLigne(ctx, l.pts);
+      ctx.strokeStyle = eclaircit(gaz(l), 0.78); ctx.lineWidth = 1.4 * f; traceLigne(ctx, l.pts);
+      ctx.strokeStyle = '#1b1620'; ctx.lineWidth = 1.7 * f; ctx.lineCap = 'butt';   // les pinces qui tiennent le tube
+      for (const [x, y, a] of jalons(l.pts, 62 * f, 31 * f)) { ctx.beginPath(); ctx.moveTo(x - 2.6 * f * Math.sin(a), y + 2.6 * f * Math.cos(a)); ctx.lineTo(x + 2.6 * f * Math.sin(a), y - 2.6 * f * Math.cos(a)); ctx.stroke(); }
+      ctx.lineCap = 'round';
+    }
+    for (const t of T.trous) {   // les ampoules : un halo chaud, un globe de verre, un reflet
+      const c = NEON.ampoules[t.id % NEON.ampoules.length];
+      ctx.globalCompositeOperation = 'lighter';
+      const h = ctx.createRadialGradient(t.x, t.y, t.r * 0.4, t.x, t.y, t.r * 3.2);
+      h.addColorStop(0, 'rgba(255, 224, 150, 0.40)'); h.addColorStop(1, 'rgba(255, 190, 90, 0)');
+      ctx.fillStyle = h; ctx.beginPath(); ctx.arc(t.x, t.y, t.r * 3.2, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      const g = ctx.createRadialGradient(t.x - 0.25 * t.r, t.y - 0.3 * t.r, 0.1 * t.r, t.x, t.y, t.r);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, c); g.addColorStop(1, fonce(c, 0.3));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)'; ctx.lineWidth = 0.6 * f; ctx.stroke();
+    }
+    for (const [x, y] of T.clous) {   // le boîtier d'alimentation : un coffret sombre, une diode rouge, deux vis
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = '#26202c'; ctx.fillRect(-11 * f, -7 * f, 22 * f, 14 * f);
+      ctx.strokeStyle = '#4a4254'; ctx.lineWidth = 0.9 * f; ctx.strokeRect(-11 * f, -7 * f, 22 * f, 14 * f);
+      ctx.fillStyle = '#6a6272'; for (const sx of [-8.5, 8.5]) { ctx.beginPath(); ctx.arc(sx * f, 4.6 * f, 1 * f, 0, 2 * Math.PI); ctx.fill(); }
+      ctx.globalCompositeOperation = 'lighter';
+      const h = ctx.createRadialGradient(0, -2 * f, 0, 0, -2 * f, 8 * f); h.addColorStop(0, 'rgba(255, 60, 60, 0.7)'); h.addColorStop(1, 'rgba(255, 60, 60, 0)');
+      ctx.fillStyle = h; ctx.beginPath(); ctx.arc(0, -2 * f, 8 * f, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#ff5050'; ctx.beginPath(); ctx.arc(0, -2 * f, 1.5 * f, 0, 2 * Math.PI); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+    return T.reduit;
+  }
+
+  // ------------------------------------------------------------ l'oscilloscope
+
+  // Un écran d'oscilloscope : des traces de phosphore sur un quadrillage, une voie par lacet (vert, ambre, cyan…), et la PERSISTANCE du
+  // phosphore : les images précédentes du film restent à l'écran, de plus en plus pâles (opts.precedentes : les huit images d'avant, la plus
+  // récente d'abord). Les traînées ne passent jamais sur un trou courant (elles en sont écartées comme les traces). Les trous sont des croix de
+  // graticule, le clou un point de synchronisation.
+  const OSCILLO = {
+    fond: '#03140c', fond2: '#000604', grille: 'rgba(110, 255, 150, 0.15)', grilleFine: 'rgba(110, 255, 150, 0.34)', marqueur: '#a8ffbd',
+    phosphores: ['#5dff7a', '#ffb02e', '#37e6ff', '#f4ff4d', '#ff5fe0', '#dfffe6', '#ff7a2e', '#6a8dff'],
+  };
+  const TRAINEE = [0.5, 0.36, 0.26, 0.18, 0.12, 0.08, 0.05, 0.03];
+  // Les images dont on garde la trace à la position k d'un film : une toutes les deux images (huit images consécutives sont presque
+  // identiques : la traînée ne se verrait pas), la plus récente d'abord.
+  function precedentesDe(images, k) {
+    const r = [];
+    for (let j = 1; j <= TRAINEE.length && images[k - 2 * j]; j++) r.push(images[k - 2 * j]);
+    return r;
+  }
+  function oscilloscope(ctx, image, rect, opts) {
+    fondUni(ctx, rect, OSCILLO.fond, OSCILLO.fond2);
+    ctx.save();
+    ctx.strokeStyle = OSCILLO.grille; ctx.lineWidth = 0.8; ctx.beginPath();
+    for (let x = Math.ceil(rect.x0 / 50) * 50; x < rect.x0 + rect.l; x += 50) { ctx.moveTo(x, rect.y0); ctx.lineTo(x, rect.y0 + rect.h); }
+    for (let y = Math.ceil(rect.y0 / 50) * 50; y < rect.y0 + rect.h; y += 50) { ctx.moveTo(rect.x0, y); ctx.lineTo(rect.x0 + rect.l, y); }
+    ctx.stroke();
+    const cx = rect.x0 + rect.l / 2, cy = rect.y0 + rect.h / 2;
+    ctx.strokeStyle = OSCILLO.grilleFine; ctx.lineWidth = 1; ctx.beginPath();   // les axes centraux et leurs graduations
+    ctx.moveTo(cx, rect.y0); ctx.lineTo(cx, rect.y0 + rect.h); ctx.moveTo(rect.x0, cy); ctx.lineTo(rect.x0 + rect.l, cy);
+    for (let x = cx - Math.floor(rect.l / 20) * 10; x < rect.x0 + rect.l; x += 10) { ctx.moveTo(x, cy - 3); ctx.lineTo(x, cy + 3); }
+    for (let y = cy - Math.floor(rect.h / 20) * 10; y < rect.y0 + rect.h; y += 10) { ctx.moveTo(cx - 3, y); ctx.lineTo(cx + 3, y); }
+    ctx.stroke();
+    const v = ctx.createRadialGradient(cx, cy, Math.min(rect.l, rect.h) * 0.25, cx, cy, Math.hypot(rect.l, rect.h) * 0.55);
+    v.addColorStop(0, 'rgba(0, 0, 0, 0)'); v.addColorStop(1, 'rgba(0, 0, 0, 0.62)');
+    ctx.fillStyle = v; ctx.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    // E : la demi-épaisseur de la trace (halo compris) ; les croix de graticule dépassent le rayon du trou de 30 % : E en tient compte
+    const T = traitsEcartes(image, rect, opts, 2.4 + 1.8, 2.5, 6), f = T.f;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const voie = (l) => OSCILLO.phosphores[l.idx % OSCILLO.phosphores.length];
+    const precedentes = opts.precedentes || [];
+    if (precedentes.length) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(rect.x0, rect.y0, rect.l, rect.h);
+      for (const t of T.trous) { const rr = 1.3 * t.r + 2.4 * f + 2; ctx.moveTo(t.x + rr, t.y); ctx.arc(t.x, t.y, rr, 0, 2 * Math.PI); }
+      ctx.clip('evenodd');   // rien sur les trous courants
+      ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 2.4 * f;
+      precedentes.slice(0, TRAINEE.length).forEach((im, j) => {
+        const Tj = traitsEcartes(im, rect, opts, 2.4 + 1.8, 2.5, 6);
+        ctx.globalAlpha = TRAINEE[j];
+        for (const l of Tj.lacets) if (l.pts.length > 1) { ctx.strokeStyle = voie(l); traceLigne(ctx, l.pts, 3); }
+      });
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [w, a] of [[7, 0.14], [3.6, 0.36]]) for (const l of T.lacets) if (l.pts.length > 1) { ctx.strokeStyle = voie(l); ctx.globalAlpha = a; ctx.lineWidth = w * f; traceLigne(ctx, l.pts); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    for (const l of T.lacets) if (l.pts.length > 1) { ctx.strokeStyle = eclaircit(voie(l), 0.62); ctx.lineWidth = 1.5 * f; traceLigne(ctx, l.pts); }
+    for (const t of T.trous) {   // la croix de graticule : un petit cercle, une croix, un point
+      ctx.strokeStyle = OSCILLO.marqueur; ctx.lineWidth = 1.2 * f; ctx.globalAlpha = 0.95;
+      ctx.beginPath(); ctx.arc(t.x, t.y, 0.55 * t.r, 0, 2 * Math.PI);
+      ctx.moveTo(t.x - 1.3 * t.r, t.y); ctx.lineTo(t.x + 1.3 * t.r, t.y); ctx.moveTo(t.x, t.y - 1.3 * t.r); ctx.lineTo(t.x, t.y + 1.3 * t.r); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(t.x, t.y, 0.8 * f, 0, 2 * Math.PI); ctx.fill();
+    }
+    for (const [x, y] of T.clous) {   // le point de synchronisation : un anneau et un point vif
+      ctx.globalAlpha = 1; ctx.strokeStyle = OSCILLO.marqueur; ctx.lineWidth = 1 * f; ctx.beginPath(); ctx.arc(x, y, 5 * f, 0, 2 * Math.PI); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, 2 * f, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.restore();
+    return T.reduit;
+  }
+
+  // ------------------------------------------------------------ le circuit imprimé
+
+  // Des pistes de cuivre sur un vernis vert, colorées comme les couches d'un logiciel de CAO (une par lacet : rouge, bleu, jaune, magenta…) ;
+  // les trous sont des VIAS (une collerette de cuivre autour d'un trou noir : de vrais trous), le clou un connecteur à broches dorées.
+  const CIRCUIT = {
+    masque: '#0f5136', masque2: '#08301f', cuivre: '#d9a84a', or: '#e8c35a', serigraphie: '#f1f1e2',
+    couches: ['#d63a3a', '#4f86d6', '#e0d03a', '#c93acb', '#3ac96b', '#e8872e', '#3acbd1', '#e8e8e8'],
+  };
+  const MONO = '"DejaVu Sans Mono", Menlo, Consolas, monospace';
+
+  // Le fond de la carte : des bus de pistes à 45° (celles qu'on voit sur une vraie carte, plus pâles que les lacets) et des composants posés
+  // sur une grille de cases de 120 px, un peu décalés : circuits intégrés (boîtier noir, broches, repère de la broche 1, cadre et nom en
+  // sérigraphie), groupes de résistances et de condensateurs, condensateurs chimiques, quartz, connecteurs, points de test. Tout reste
+  // sombre et discret : les lacets (couleurs vives, dégagement du vernis) et les vias (cuivre brillant, trou noir) se détachent dessus ; les
+  // plots du fond sont carrés et sans trou, pour ne pas ressembler à un trou. Dessiné une fois par cadrage (mémoire), de façon déterminée
+  // (alea) : le fond ne change pas d'une image à l'autre.
+  const FOND_PCB = { piste: '#1f7a4e', contour: '#052a1a', plot: '#a99a62', boitier: '#0d1316', bord: '#27353b', brun: '#2a2218', chimique: '#1b1f22', quartz: '#8e979c' };
+  // La polyligne décalée de d perpendiculairement (jonctions à l'intersection des segments décalés) : les pistes parallèles d'un bus.
+  function decalePoly(pts, d) {
+    const n = pts.length, seg = [];
+    for (let i = 0; i + 1 < n; i++) { const dx = pts[i + 1][0] - pts[i][0], dy = pts[i + 1][1] - pts[i][1], l = Math.hypot(dx, dy) || 1; seg.push([dx / l, dy / l]); }
+    return pts.map((p, j) => {
+      if (j === 0 || j === n - 1) { const [ux, uy] = seg[j === 0 ? 0 : n - 2]; return [p[0] - uy * d, p[1] + ux * d]; }
+      const [ax, ay] = seg[j - 1], [bx, by] = seg[j], cross = ax * by - ay * bx;
+      if (Math.abs(cross) < 1e-6) return [p[0] - ay * d, p[1] + ax * d];
+      const q1x = p[0] - ay * d, q1y = p[1] + ax * d, q2x = p[0] - by * d, q2y = p[1] + bx * d, t = ((q2x - q1x) * by - (q2y - q1y) * bx) / cross;
+      return [q1x + ax * t, q1y + ay * t];
+    });
+  }
+  // Une route à 45° de (x, y) à (tx, ty) : un tronçon droit, puis un tronçon à 45° (ou l'inverse, selon [diagonaleD'abord]).
+  function route45(x, y, tx, ty, diagonaleDAbord) {
+    const dx = tx - x, dy = ty - y, ax = Math.abs(dx), ay = Math.abs(dy), sx = Math.sign(dx) || 1, sy = Math.sign(dy) || 1;
+    if (ax >= ay) { const droit = ax - ay; return diagonaleDAbord ? [[x, y], [x + sx * ay, y + sy * ay], [tx, ty]] : [[x, y], [x + sx * droit, y], [tx, ty]]; }
+    const droit = ay - ax;
+    return diagonaleDAbord ? [[x, y], [x + sx * ax, y + sy * ax], [tx, ty]] : [[x, y], [x, y + sy * droit], [tx, ty]];
+  }
+  let carteMemo = { cle: '', toile: null };
+  function carteDuCircuit(rect, echelle) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle].join(',');
+    if (carteMemo.cle === cle) return carteMemo.toile;
+    const t = document.createElement('canvas'); t.width = Math.ceil(rect.l * echelle); t.height = Math.ceil(rect.h * echelle);
+    const c = t.getContext('2d');
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    const g = c.createLinearGradient(rect.x0, rect.y0, rect.x0, rect.y0 + rect.h);
+    g.addColorStop(0, CIRCUIT.masque); g.addColorStop(1, CIRCUIT.masque2);
+    c.fillStyle = g; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    for (let k = 0; k < 420; k++) { c.fillStyle = k % 2 ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.05)'; c.fillRect(rect.x0 + alea(k, 21) * rect.l, rect.y0 + alea(k, 22) * rect.h, 1.3, 1.3); }
+    const cote = 120, composants = [];
+    const nom = (prefixe, i, j) => prefixe + (1 + Math.floor(alea(i, j + 9000) * 40));
+    for (let j = Math.floor(rect.y0 / cote); j < Math.ceil((rect.y0 + rect.h) / cote); j++) for (let i = Math.floor(rect.x0 / cote); i < Math.ceil((rect.x0 + rect.l) / cote); i++) {
+      const r = alea(i, j + 500), x = (i + 0.5 + (alea(i, j + 501) - 0.5) * 0.35) * cote, y = (j + 0.5 + (alea(i, j + 502) - 0.5) * 0.35) * cote;
+      const type = r < 0.3 ? 'ic' : r < 0.55 ? 'passifs' : r < 0.67 ? 'chimique' : r < 0.77 ? 'connecteur' : r < 0.85 ? 'quartz' : null;
+      if (type) composants.push({ type, x, y, i, j, w: 30 + Math.floor(alea(i, j + 503) * 5) * 7, h: 24 + Math.floor(alea(i, j + 504) * 4) * 7 });
+    }
+    // 1. les bus : de chaque circuit intégré partent quelques pistes parallèles vers un composant voisin
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const a of composants) {
+      if (a.type !== 'ic') continue;
+      const voisins = composants.filter((b) => b !== a && Math.hypot(b.x - a.x, b.y - a.y) < 230).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+      voisins.slice(0, 1 + (alea(a.i, a.j + 510) < 0.5 ? 1 : 0)).forEach((b, m) => {
+        const droite = b.x >= a.x, base = route45(a.x + (droite ? a.w / 2 : -a.w / 2), a.y, b.x + (droite ? -b.w / 3 : b.w / 3), b.y, alea(a.i, a.j + 511 + m) < 0.5);
+        const n = 4 + Math.floor(alea(a.i, a.j + 515 + m) * 4);
+        for (let k = 0; k < n; k++) {
+          const ligne = decalePoly(base, (k - (n - 1) / 2) * 4.6);
+          c.strokeStyle = FOND_PCB.contour; c.globalAlpha = 0.55; c.lineWidth = 3.6; c.beginPath(); ligne.forEach(([x, y], q) => (q ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+          c.strokeStyle = FOND_PCB.piste; c.globalAlpha = 0.8; c.lineWidth = 2.2; c.beginPath(); ligne.forEach(([x, y], q) => (q ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke();
+          const [ex, ey] = ligne[ligne.length - 1];   // un petit plot carré au bout de chaque piste
+          c.globalAlpha = 0.75; c.fillStyle = FOND_PCB.plot; c.fillRect(ex - 1.6, ey - 1.6, 3.2, 3.2);
+        }
+      });
+    }
+    c.globalAlpha = 1;
+    // 2. les composants
+    c.font = `600 7.5px ${MONO}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const sérigraphie = 'rgba(241, 241, 226, 0.32)';
+    for (const a of composants) {
+      if (a.type === 'ic') {
+        const { x, y, w, h } = a, pas = 5.4;
+        c.strokeStyle = sérigraphie; c.lineWidth = 0.9; c.setLineDash([3, 2]); c.strokeRect(x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8); c.setLineDash([]);   // le cadre de sérigraphie
+        c.fillStyle = FOND_PCB.plot; c.globalAlpha = 0.8;
+        for (let px = x - w / 2 + 4; px < x + w / 2 - 2; px += pas) { c.fillRect(px - 1, y - h / 2 - 3.2, 2, 3.2); c.fillRect(px - 1, y + h / 2, 2, 3.2); }   // les broches (deux côtés)
+        c.globalAlpha = 1; c.fillStyle = FOND_PCB.boitier; c.fillRect(x - w / 2, y - h / 2, w, h);
+        c.strokeStyle = FOND_PCB.bord; c.lineWidth = 0.9; c.strokeRect(x - w / 2, y - h / 2, w, h);
+        c.fillStyle = 'rgba(210, 220, 225, 0.45)'; c.beginPath(); c.arc(x - w / 2 + 4, y - h / 2 + 4, 1.5, 0, 2 * Math.PI); c.fill();   // le repère de la broche 1
+        c.fillStyle = sérigraphie; c.fillText(nom('U', a.i, a.j), x, y + 1);
+      } else if (a.type === 'passifs') {
+        const n = 3 + Math.floor(alea(a.i, a.j + 520) * 3), horizontal = alea(a.i, a.j + 521) < 0.5;
+        for (let k = 0; k < n; k++) {
+          const px = a.x + (horizontal ? (k - (n - 1) / 2) * 13 : 0), py = a.y + (horizontal ? 0 : (k - (n - 1) / 2) * 11), cond = alea(a.i + k, a.j + 522) < 0.4;
+          c.save(); c.translate(px, py); c.rotate(horizontal ? Math.PI / 2 : 0);
+          c.fillStyle = FOND_PCB.plot; c.globalAlpha = 0.8; c.fillRect(-4.6, -2.6, 2.6, 5.2); c.fillRect(2, -2.6, 2.6, 5.2);
+          c.globalAlpha = 1; c.fillStyle = cond ? '#4a3a1e' : FOND_PCB.brun; c.fillRect(-2.6, -2.2, 5.2, 4.4);
+          c.restore();
+        }
+        c.fillStyle = sérigraphie; c.fillText(nom(alea(a.i, a.j + 523) < 0.5 ? 'R' : 'C', a.i, a.j), a.x, a.y + (horizontal ? 10 : -((n + 1) * 5.5)));
+      } else if (a.type === 'chimique') {
+        const r = 9;
+        c.strokeStyle = sérigraphie; c.lineWidth = 0.9; c.beginPath(); c.arc(a.x, a.y, r + 3, 0, 2 * Math.PI); c.stroke();
+        c.fillStyle = FOND_PCB.plot; c.globalAlpha = 0.8; c.fillRect(a.x - r - 5, a.y - 2.4, 4, 4.8); c.fillRect(a.x + r + 1, a.y - 2.4, 4, 4.8);
+        c.globalAlpha = 1; c.fillStyle = FOND_PCB.chimique; c.beginPath(); c.arc(a.x, a.y, r, 0, 2 * Math.PI); c.fill();
+        c.fillStyle = 'rgba(190, 200, 205, 0.35)'; c.beginPath(); c.arc(a.x, a.y, r, 0.6 * Math.PI, 1.4 * Math.PI); c.fill();   // la bande de polarité
+        c.fillStyle = sérigraphie; c.fillText(nom('C', a.i, a.j), a.x, a.y + r + 10);
+      } else if (a.type === 'connecteur') {
+        const n = 4 + Math.floor(alea(a.i, a.j + 530) * 4);
+        c.fillStyle = FOND_PCB.boitier; c.fillRect(a.x - n * 3.6 - 2, a.y - 6, n * 7.2 + 4, 12);
+        c.strokeStyle = FOND_PCB.bord; c.lineWidth = 0.9; c.strokeRect(a.x - n * 3.6 - 2, a.y - 6, n * 7.2 + 4, 12);
+        c.fillStyle = FOND_PCB.plot; c.globalAlpha = 0.85;
+        for (let k = 0; k < n; k++) c.fillRect(a.x - n * 3.6 + k * 7.2 + 1.2, a.y - 2.4, 4.8, 4.8);
+        c.globalAlpha = 1; c.fillStyle = sérigraphie; c.fillText(nom('J', a.i, a.j), a.x, a.y + 14);
+      } else if (a.type === 'quartz') {
+        c.fillStyle = FOND_PCB.plot; c.globalAlpha = 0.8; c.fillRect(a.x - 10, a.y - 3.4, 4, 6.8); c.fillRect(a.x + 6, a.y - 3.4, 4, 6.8);
+        c.globalAlpha = 0.9; c.fillStyle = FOND_PCB.quartz; c.fillRect(a.x - 7, a.y - 4, 14, 8);
+        c.strokeStyle = 'rgba(0, 0, 0, 0.4)'; c.lineWidth = 0.8; c.strokeRect(a.x - 7, a.y - 4, 14, 8);
+        c.globalAlpha = 1; c.fillStyle = sérigraphie; c.fillText(nom('Y', a.i, a.j), a.x, a.y + 12);
+      }
+    }
+    for (let k = 0; k < 40; k++) {   // des points de test, çà et là (de petits plots carrés : pas des trous)
+      c.globalAlpha = 0.55; c.fillStyle = FOND_PCB.plot; c.fillRect(rect.x0 + alea(k, 31) * rect.l, rect.y0 + alea(k, 32) * rect.h, 2.6, 2.6);
+    }
+    c.globalAlpha = 1;
+    carteMemo = { cle, toile: t };
+    return t;
+  }
+  function circuit(ctx, image, rect, opts) {
+    const echelle = Math.max(1, ctx.getTransform().a), carte = carteDuCircuit(rect, echelle);
+    ctx.drawImage(carte, rect.x0, rect.y0, carte.width / echelle, carte.height / echelle);
+    ctx.save();
+    const T = traitsEcartes(image, rect, opts, 2.9, 2.5, 6.5), f = T.f;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const l of T.lacets) {
+      if (l.pts.length < 2) continue;
+      const c = CIRCUIT.couches[l.idx % CIRCUIT.couches.length];
+      ctx.strokeStyle = fonce(c, 0.7); ctx.globalAlpha = 0.5; ctx.lineWidth = 4.6 * f; traceLigne(ctx, l.pts);   // le dégagement du vernis
+      ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineWidth = 3 * f; traceLigne(ctx, l.pts);
+      ctx.globalAlpha = 0.6; ctx.strokeStyle = eclaircit(c, 0.45); ctx.lineWidth = 0.9 * f; traceLigne(ctx, l.pts);
+    }
+    ctx.globalAlpha = 1;
+    for (const t of T.trous) {   // les vias
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r * 1.12, 0, 2 * Math.PI); ctx.fill();
+      const g = ctx.createRadialGradient(t.x - 0.3 * t.r, t.y - 0.35 * t.r, 0.1 * t.r, t.x, t.y, t.r);
+      g.addColorStop(0, eclaircit(CIRCUIT.cuivre, 0.5)); g.addColorStop(0.6, CIRCUIT.cuivre); g.addColorStop(1, fonce(CIRCUIT.cuivre, 0.35));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 2 * Math.PI); ctx.fill();
+      ctx.fillStyle = '#030705'; ctx.beginPath(); ctx.arc(t.x, t.y, 0.45 * t.r, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 235, 170, 0.55)'; ctx.lineWidth = 0.6 * f; ctx.beginPath(); ctx.arc(t.x, t.y, 0.45 * t.r, 0.2 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+    }
+    for (const [x, y] of T.clous) {   // le connecteur : un boîtier noir, cinq broches dorées
+      ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = '#15181a'; ctx.fillRect(-12.5 * f, -6.5 * f, 25 * f, 13 * f);
+      ctx.strokeStyle = '#3d4348'; ctx.lineWidth = 0.9 * f; ctx.strokeRect(-12.5 * f, -6.5 * f, 25 * f, 13 * f);
+      for (let k = 0; k < 5; k++) {
+        const g = ctx.createLinearGradient((k - 2) * 4.6 * f - 1.4 * f, 0, (k - 2) * 4.6 * f + 1.4 * f, 0);
+        g.addColorStop(0, CIRCUIT.or); g.addColorStop(1, fonce(CIRCUIT.or, 0.4));
+        ctx.fillStyle = g; ctx.fillRect((k - 2) * 4.6 * f - 1.4 * f, -1.4 * f, 2.8 * f, 2.8 * f);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    return T.reduit;
+  }
+
+  // ------------------------------------------------------------ la vannerie
+
+  // Une natte d'osier tressé (idée de l'utilisateur). Le fond est le tressage : des brins de paille, horizontaux et verticaux, dessus et
+  // dessous alternés ; les lacets sont des tresses d'osier teinté (de petites lanières en chevrons, une teinte par lacet) posées sur la
+  // natte ; les trous sont des TROUS DANS LA VANNERIE (une ouverture sombre, les brins coupés effilochés au bord), le clou un CLOU EN BOIS
+  // (une cheville à tête ronde, ses cernes et sa fente). La taille du tressage suit le menu « grain ».
+  const VANNERIE = {
+    paille: ['#d9bd80', '#cfae6c', '#c8a35f', '#dec58e', '#c39b57', '#d3b574'], ombre: '#33230f',
+    osiers: ['#6b4423', '#2b231d', '#b0452a', '#58742e', '#f1e6c4', '#d9a626', '#4a6a80', '#7a4570'], bandeau: 'rgba(38, 24, 10, 0.88)', clair: '#f1e6c4',
+    bois: '#c9965b',
+  };
+  const osier = (c) => VANNERIE.osiers[c % VANNERIE.osiers.length];
+  let natteMemo = { cle: '', toile: null };
+  function natte(rect, echelle, w) {
+    const cle = [rect.x0, rect.y0, rect.l, rect.h, echelle, w].join(',');
+    if (natteMemo.cle === cle) return natteMemo.toile;
+    const t = document.createElement('canvas'); t.width = Math.ceil(rect.l * echelle); t.height = Math.ceil(rect.h * echelle);
+    const c = t.getContext('2d');
+    c.setTransform(echelle, 0, 0, echelle, -rect.x0 * echelle, -rect.y0 * echelle);
+    c.fillStyle = VANNERIE.ombre; c.fillRect(rect.x0, rect.y0, rect.l, rect.h);
+    const gap = Math.max(0.5, 0.06 * w), ombre = Math.max(2, 0.2 * w);
+    for (let j = Math.floor(rect.y0 / w); j < Math.ceil((rect.y0 + rect.h) / w); j++) for (let i = Math.floor(rect.x0 / w); i < Math.ceil((rect.x0 + rect.l) / w); i++) {
+      const horizontal = (i + j) % 2 === 0;   // quel brin passe dessus dans cette case
+      const base = VANNERIE.paille[Math.floor(alea(horizontal ? j : i, horizontal ? 7 : 11) * VANNERIE.paille.length)];   // un brin garde sa teinte sur toute sa longueur
+      const col = nuances(base)[Math.floor(alea(i, j + 3) * 7)], x = i * w, y = j * w;
+      const g = horizontal ? c.createLinearGradient(0, y, 0, y + w) : c.createLinearGradient(x, 0, x + w, 0);
+      g.addColorStop(0, eclaircit(col, 0.28)); g.addColorStop(0.5, col); g.addColorStop(1, fonce(col, 0.32));
+      c.fillStyle = g;
+      if (horizontal) c.fillRect(x, y + gap, w, w - 2 * gap); else c.fillRect(x + gap, y, w - 2 * gap, w);
+      c.strokeStyle = 'rgba(70, 45, 15, 0.24)'; c.lineWidth = Math.max(0.25, 0.025 * w);   // les fibres
+      c.beginPath();
+      for (let k = 1; k <= 3; k++) {
+        const o = w * k / 4 + (alea(i * 3 + k, j) - 0.5) * 0.08 * w;
+        if (horizontal) { c.moveTo(x, y + o); c.lineTo(x + w, y + o); } else { c.moveTo(x + o, y); c.lineTo(x + o, y + w); }
+      }
+      c.stroke();
+      // le brin plonge sous le brin voisin : de l'ombre à ses deux bouts
+      for (const fin of [0, 1]) {
+        const g2 = horizontal ? c.createLinearGradient(fin ? x + w : x, 0, fin ? x + w - ombre : x + ombre, 0) : c.createLinearGradient(0, fin ? y + w : y, 0, fin ? y + w - ombre : y + ombre);
+        g2.addColorStop(0, 'rgba(30, 18, 5, 0.5)'); g2.addColorStop(1, 'rgba(30, 18, 5, 0)');
+        c.fillStyle = g2;
+        if (horizontal) c.fillRect(fin ? x + w - ombre : x, y + gap, ombre, w - 2 * gap); else c.fillRect(x + gap, fin ? y + w - ombre : y, w - 2 * gap, ombre);
+      }
+    }
+    natteMemo = { cle, toile: t };
+    return t;
+  }
+  // Une lanière d'osier : un rectangle arrondi de longueur L et de largeur W, d'angle ang, de couleur c, un reflet sur le dessus.
+  function brinOsier(ctx, x, y, ang, L, W, c) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+    ctx.fillStyle = c; ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-L / 2, -W / 2, L, W, W / 2); else ctx.rect(-L / 2, -W / 2, L, W);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 245, 215, 0.24)'; ctx.fillRect(-L / 2 + W * 0.5, -W / 2 + W * 0.12, L - W, W * 0.24);
+    ctx.fillStyle = 'rgba(30, 15, 0, 0.22)'; ctx.fillRect(-L / 2 + W * 0.5, W * 0.2, L - W, W * 0.26);
+    ctx.restore();
+  }
+  function vannerie(ctx, image, rect, opts) {
+    const g = GRAIN_OBJETS[opts.grain] || 1, echelle = Math.max(1, ctx.getTransform().a), m = natte(rect, echelle, 14 * g);
+    ctx.drawImage(m, rect.x0, rect.y0, m.width / echelle, m.height / echelle);
+    const T = traitsEcartes(image, rect, opts, 6.8, 5, 10), f = T.f;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const l of T.lacets) {   // les tresses : une ombre continue, puis des lanières en chevrons
+      if (l.pts.length < 2) continue;
+      const pas = 6.2 * f, js = jalons(l.pts, pas, pas / 2), c = osier(l.idx);
+      ctx.strokeStyle = 'rgba(25, 12, 0, 0.45)'; ctx.lineWidth = 6.6 * f; ctx.save(); ctx.translate(0.9 * f, 1.2 * f); traceLigne(ctx, l.pts); ctx.restore();
+      ctx.strokeStyle = fonce(c, 0.5); ctx.lineWidth = 5.4 * f; traceLigne(ctx, l.pts);   // l'âme de la tresse
+      js.forEach(([x, y, a], k) => {
+        const s = k % 2 ? 1 : -1;
+        brinOsier(ctx, x - s * 1.2 * f * Math.sin(a), y + s * 1.2 * f * Math.cos(a), a + s * 0.45, 12 * f, 4.8 * f, nuances(c)[Math.floor(alea(k, l.idx + 40) * 7)]);
+      });
+    }
+    for (const t of T.trous) {   // le trou dans la vannerie : une ouverture sombre, des brins effilochés tout autour
+      const r = t.r;
+      const o = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, 0.7 * r);
+      o.addColorStop(0, '#040201'); o.addColorStop(0.7, '#150d06'); o.addColorStop(1, '#3a2812');
+      ctx.fillStyle = o; ctx.beginPath(); ctx.arc(t.x, t.y, 0.7 * r, 0, 2 * Math.PI); ctx.fill();
+      const n = 16;
+      for (let k = 0; k < n; k++) {
+        const a = (k + (alea(t.id, k) - 0.5) * 0.5) * 2 * Math.PI / n, long = r * (0.38 + 0.2 * alea(k, t.id + 3)), cx = t.x + Math.cos(a) * (r - long / 2), cy = t.y + Math.sin(a) * (r - long / 2);
+        ctx.fillStyle = 'rgba(25, 12, 0, 0.4)'; ctx.save(); ctx.translate(cx + 0.5 * f, cy + 0.8 * f); ctx.rotate(a + Math.PI); ctx.fillRect(-long / 2, -0.17 * r, long, 0.34 * r); ctx.restore();
+        brinOsier(ctx, cx, cy, a + Math.PI + (alea(k, t.id + 9) - 0.5) * 0.3, long, 0.3 * r, nuances(VANNERIE.paille[k % VANNERIE.paille.length])[Math.floor(alea(t.id, k + 2) * 7)]);
+      }
+    }
+    for (const [x, y] of T.clous) {   // le clou en bois : une tête ronde, des cernes, une fente
+      const r = 10 * f;
+      ctx.fillStyle = 'rgba(25, 12, 0, 0.4)'; ctx.beginPath(); ctx.ellipse(x + 1.6 * f, y + 2.2 * f, r, r * 0.92, 0, 0, 2 * Math.PI); ctx.fill();
+      const g2 = ctx.createRadialGradient(x - 0.35 * r, y - 0.4 * r, 0.1 * r, x, y, r);
+      g2.addColorStop(0, eclaircit(VANNERIE.bois, 0.45)); g2.addColorStop(0.6, VANNERIE.bois); g2.addColorStop(1, fonce(VANNERIE.bois, 0.4));
+      ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(80, 45, 10, 0.55)'; ctx.lineWidth = 0.6 * f;
+      for (const k of [0.74, 0.5, 0.26]) { ctx.beginPath(); ctx.ellipse(x + 0.06 * r, y - 0.04 * r, k * r, k * r * 0.94, 0.3, 0, 2 * Math.PI); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(40, 20, 0, 0.7)'; ctx.lineWidth = 0.9 * f; ctx.beginPath(); ctx.moveTo(x - 0.5 * r, y + 0.1 * r); ctx.lineTo(x + 0.55 * r, y - 0.05 * r); ctx.stroke();
+    }
+    ctx.restore();
+    return T.reduit;
+  }
+  // Un texte en lanières d'osier : le texte rastérisé (une toile d'un pixel par case), lu rangée par rangée ; chaque suite de pixels pleins
+  // devient une lanière horizontale, un peu irrégulière, de la couleur donnée.
+  function texteOsier(ctx, texte, cx, cy, h, couleur) {
+    const m = masqueDeTexte(texte, h, 'Georgia, "DejaVu Serif", serif', 1.1), py = Math.max(2.2, h / 9);
+    for (let r = 0; r * py < m.h; r++) {
+      const j = Math.round(r * py + py / 2);
+      let i = 0;
+      while (i < m.larg) {
+        if (!m.plein(i, j)) { i++; continue; }
+        const d = i; while (i < m.larg && m.plein(i, j)) i++;
+        brinOsier(ctx, cx + (d + i) / 2 - m.larg / 2, cy + (r * py + py / 2) - m.h / 2, 0, i - d + py * 0.3, py * 0.88, nuances(couleur)[Math.floor(alea(r, d) * 7)]);
+      }
+    }
+  }
+
+  function bandeauSombre(ctx, x0, y0, x1, y1) {
+    ctx.save(); ctx.fillStyle = VANNERIE.bandeau; ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 7); else ctx.rect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fill(); ctx.strokeStyle = 'rgba(241, 230, 196, 0.35)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+  }
+
+  // Les habillages des bandeaux des quatre styles.
+  HABILLAGES.neon = {
+    etire: 1.45,
+    titre(ctx, texte, cx, cy, h) { neonTexte(ctx, texte, cx, cy, h, NEON.gaz[0], 1, true); },
+    decor(ctx, x0, x1, y) { neonLigne(ctx, x0, x1, y, NEON.gaz[1]); },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      neonTexte(ctx, texte, x, y, h, NEON.gaz[c % NEON.gaz.length], courante ? 1 : 0.55, false);
+      if (courante) neonLigne(ctx, x - h * 1.1, x + h * 1.1, y + h * 0.9, NEON.gaz[c % NEON.gaz.length]);
+    },
+  };
+  function neonTexte(ctx, texte, x, y, h, c, intensite, contour) {   // contour : des lettres creuses, comme un tube plié ; sinon des lettres pleines
+    ctx.save(); ctx.font = `800 ${Math.round(h)}px "DejaVu Sans", Verdana, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = c;
+    for (const [w, a] of [[0.24, 0.07], [0.15, 0.13]]) { ctx.lineWidth = h * w; ctx.globalAlpha = a * intensite; ctx.strokeText(texte, x, y); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = intensite;
+    if (contour) { ctx.lineWidth = h * 0.07; ctx.strokeText(texte, x, y); ctx.lineWidth = h * 0.025; ctx.strokeStyle = eclaircit(c, 0.8); ctx.strokeText(texte, x, y); }
+    else { ctx.fillStyle = eclaircit(c, 0.55); ctx.fillText(texte, x, y); ctx.lineWidth = h * 0.05; ctx.strokeStyle = c; ctx.strokeText(texte, x, y); }
+    ctx.restore();
+  }
+  function neonLigne(ctx, x0, x1, y, c) {
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = c;
+    for (const [w, a] of [[10, 0.07], [6, 0.14]]) { ctx.lineWidth = w; ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.strokeStyle = eclaircit(c, 0.78); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+    ctx.restore();
+  }
+
+  HABILLAGES.oscilloscope = {
+    etire: 1.25,
+    titre(ctx, texte, cx, cy, h) { phosphoreTexte(ctx, texte, cx, cy, h, OSCILLO.phosphores[0], 1); },
+    decor(ctx, x0, x1, y) {   // une règle graduée
+      ctx.save(); ctx.strokeStyle = OSCILLO.phosphores[0]; ctx.globalAlpha = 0.65; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y);
+      for (let x = x0, k = 0; x <= x1; x += 8, k++) { ctx.moveTo(x, y); ctx.lineTo(x, y + (k % 5 === 0 ? 8 : 4)); }
+      ctx.stroke(); ctx.restore();
+    },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      const col = OSCILLO.phosphores[c % OSCILLO.phosphores.length];
+      phosphoreTexte(ctx, texte, x, y, h, col, courante ? 1 : 0.6);
+      if (courante) {   // les repères d'un curseur de mesure : deux crochets
+        ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1.4;
+        for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + s * h * 1.15 - s * 4, y - h * 0.7); ctx.lineTo(x + s * h * 1.15, y - h * 0.7); ctx.lineTo(x + s * h * 1.15, y + h * 0.7); ctx.lineTo(x + s * h * 1.15 - s * 4, y + h * 0.7); ctx.stroke(); }
+        ctx.restore();
+      }
+    },
+  };
+  function phosphoreTexte(ctx, texte, x, y, h, c, alpha) {
+    ctx.save(); ctx.font = `700 ${Math.round(h)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3 * alpha; ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = h * 0.45; ctx.fillText(texte, x, y);
+    ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0; ctx.globalAlpha = alpha; ctx.fillStyle = eclaircit(c, 0.55); ctx.fillText(texte, x, y);
+    ctx.restore();
+  }
+
+  function plaqueVernis(ctx, x0, y0, x1, y1) {
+    ctx.save(); ctx.fillStyle = 'rgba(8, 44, 29, 0.93)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = 'rgba(241, 241, 226, 0.18)'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.restore();
+  }
+  HABILLAGES.circuit = {
+    etire: 1.3,
+    // une plaque de vernis derrière le titre et les générateurs : les composants du fond ne passent pas derrière les lettres
+    fondTitre(ctx, P) { plaqueVernis(ctx, P.x0 - 6, P.titre.decorHaut - 9, P.x1 + 6, P.titre.decorBas + 9); },
+    fondTicker(ctx, P) { plaqueVernis(ctx, P.x0 - 6, P.ticker.cy - 1.15 * P.ticker.h, P.x1 + 6, P.ticker.cy + 1.5 * P.ticker.h); },
+    titre(ctx, texte, cx, cy, h) {   // la sérigraphie : le titre dans un cadre blanc aux coins coupés
+      ctx.save(); ctx.font = `700 ${Math.round(h)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = CIRCUIT.serigraphie;
+      ctx.fillText(texte, cx, cy);
+      const w = ctx.measureText(texte).width / 2 + h * 0.45, b = h * 0.75, c = h * 0.28;
+      ctx.strokeStyle = CIRCUIT.serigraphie; ctx.lineWidth = Math.max(1.4, h * 0.06); ctx.lineJoin = 'miter';
+      ctx.beginPath(); ctx.moveTo(cx - w + c, cy - b); ctx.lineTo(cx + w, cy - b); ctx.lineTo(cx + w, cy + b - c); ctx.lineTo(cx + w - c, cy + b); ctx.lineTo(cx - w, cy + b); ctx.lineTo(cx - w, cy - b + c); ctx.closePath(); ctx.stroke();
+      ctx.restore();
+    },
+    decor(ctx, x0, x1, y) {   // une rangée de pastilles reliées par un filet
+      ctx.save(); ctx.strokeStyle = CIRCUIT.serigraphie; ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.globalAlpha = 1;
+      for (let x = x0 + 6; x <= x1 - 6; x += 14) { ctx.fillStyle = CIRCUIT.cuivre; ctx.beginPath(); ctx.arc(x, y, 3.4, 0, 2 * Math.PI); ctx.fill(); ctx.fillStyle = '#030705'; ctx.beginPath(); ctx.arc(x, y, 1.4, 0, 2 * Math.PI); ctx.fill(); }
+      ctx.restore();
+    },
+    lettre(ctx, texte, x, y, h, c, courante) {   // un composant : son nom en sérigraphie, un boîtier à deux plots de la couleur du lacet
+      const col = CIRCUIT.couches[c % CIRCUIT.couches.length];
+      ctx.save(); ctx.font = `700 ${Math.round(h * 0.95)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = CIRCUIT.serigraphie; ctx.fillText(texte, x, y - h * 0.12);
+      const w = Math.max(h * 1.5, ctx.measureText(texte).width * 0.9), bh = h * 0.34, by = y + h * 0.78;
+      ctx.fillStyle = '#1b1d20'; ctx.fillRect(x - w / 2, by - bh / 2, w, bh);
+      ctx.fillStyle = col; ctx.fillRect(x - w / 2 - h * 0.14, by - bh * 0.62, h * 0.32, bh * 1.24); ctx.fillRect(x + w / 2 - h * 0.18, by - bh * 0.62, h * 0.32, bh * 1.24);
+      if (courante) { ctx.strokeStyle = '#ffe94d'; ctx.lineWidth = 1.6; ctx.strokeRect(x - w / 2 - h * 0.3, y - h * 0.75, w + h * 0.6, h * 1.95); }
+      ctx.restore();
+    },
+  };
+
+  HABILLAGES.vannerie = {
+    etire: 1.3,
+    // le titre et les générateurs sur un bandeau d'osier sombre (sur la natte claire, des lanières d'osier ne se liraient pas)
+    fondTitre(ctx, P) { bandeauSombre(ctx, P.x0 - 8, P.titre.decorHaut - 10, P.x1 + 8, P.titre.decorBas + 10); },
+    fondTicker(ctx, P) { bandeauSombre(ctx, P.x0 - 8, P.ticker.cy - 1.2 * P.ticker.h, P.x1 + 8, P.ticker.cy + 1.45 * P.ticker.h); },
+    titre(ctx, texte, cx, cy, h) { texteOsier(ctx, texte, cx, cy, h, VANNERIE.clair); },
+    decor(ctx, x0, x1, y) {   // une frise de tressage : des lanières en chevrons
+      const pas = 5.2;
+      for (let x = x0, k = 0; x <= x1; x += pas, k++) { const s = k % 2 ? 1 : -1; brinOsier(ctx, x, y - s * 1.6, s * 0.45, 9.5, 3.3, nuances(osier(k % 3 === 0 ? 5 : 4))[k % 7]); }
+    },
+    lettre(ctx, texte, x, y, h, c, courante) {
+      texteOsier(ctx, texte, x, y, h, eclaircit(osier(c), 0.4));
+      if (courante) for (let xx = x - h * 1.1, k = 0; xx <= x + h * 1.1; xx += 5.2, k++) brinOsier(ctx, xx, y + h * 0.9 - (k % 2 ? 1 : -1) * 1.2, (k % 2 ? 1 : -1) * 0.45, 8, 2.8, nuances(eclaircit(osier(c), 0.4))[k % 7]);
+    },
+  };
 
   // ------------------------------------------------------------ l'entrée
 
@@ -1512,7 +2057,7 @@ const Styles = (() => {
     const lim = LIMITES[style];
     if (!lim) return null;
     const brins = mot.reduce((m, k) => Math.max(m, Math.abs(k)), 1) + 1;
-    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
+    if (brins > lim.brins || mot.length > lim.lettres) return `${{ ascii: 'ASCII art', pixels: 'pixel art', mosaique: 'mosaïque', pointillisme: 'pointillisme', feutre: 'feutre', laine: 'laine', bulles: 'chambre à bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chaînettes', neon: 'néon', oscilloscope: 'oscilloscope', circuit: 'circuit imprimé', vannerie: 'vannerie' }[style]} : au plus ${lim.brins} brins et ${lim.lettres} lettres`;
     return image.lacets ? null : 'pas de lacets dans cette image';
   }
 
@@ -1530,6 +2075,10 @@ const Styles = (() => {
     else if (style === 'allumettes') { if (allumettes(ctx, image, rect, opts)) message = 'allumettes plus petites : deux trous se croisent de près dans ce film'; }
     else if (style === 'perles') { if (perles(ctx, image, rect, opts)) message = 'perles plus petites : deux trous se croisent de près dans ce film'; }
     else if (style === 'chainettes') { if (chainettes(ctx, image, rect, opts)) message = 'maillons plus petits : deux trous se croisent de près dans ce film'; }
+    else if (style === 'neon') { if (neon(ctx, image, rect, opts)) message = 'tubes plus fins : deux trous se croisent de près dans ce film'; }
+    else if (style === 'oscilloscope') { if (oscilloscope(ctx, image, rect, opts)) message = 'traces plus fines : deux trous se croisent de près dans ce film'; }
+    else if (style === 'circuit') { if (circuit(ctx, image, rect, opts)) message = 'pistes plus fines : deux trous se croisent de près dans ce film'; }
+    else if (style === 'vannerie') { if (vannerie(ctx, image, rect, opts)) message = 'tresses plus fines : deux trous se croisent de près dans ce film'; }
     if (opts.bandeaux && HABILLAGES[style]) bandeauxGeneriques(ctx, rect, opts, style);   // le titre et les générateurs, en format vertical
     return message;
   }
@@ -1643,7 +2192,8 @@ const Styles = (() => {
           const e = W / rect.l;
           ctx.setTransform(e, 0, 0, e, -rect.x0 * e, -rect.y0 * e);
           const ticker = opts.positions ? { lettres: opts.lettresJouees || [], couleurs: opts.couleursJouees || [], position: opts.positions[programme[k]] } : null;   // les générateurs qui défilent
-          dessine(ctx, images[programme[k]], style, vue, { ...opts, images, rect, ticker });
+          const precedentes = style === 'oscilloscope' ? precedentesDe(images, programme[k]) : null;   // la persistance du phosphore
+          dessine(ctx, images[programme[k]], style, vue, { ...opts, images, rect, ticker, precedentes });
         }
         const cadre = new VideoFrame(toile, { timestamp: temps, duration: duree * 1000 });
         encodeur.encode(cadre, { keyFrame: k % 50 === 0 });
@@ -1661,5 +2211,5 @@ const Styles = (() => {
     return new Blob([octets], { type: 'video/mp4' });
   }
 
-  return { gifPixels, gifAscii, mp4, rectangleVertical, identifieLesTrous, _interne: { points, chemins, ecarteur, sansCoins, grillePixels, traitsEcartes }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
+  return { gifPixels, gifAscii, mp4, rectangleVertical, identifieLesTrous, precedentesDe, _interne: { points, chemins, ecarteur, sansCoins, grillePixels, traitsEcartes }, dessine, empechement, texte: () => derniereGrille ? texteAscii(derniereGrille) : '', PALETTES: { ASCII, PIXELS } };
 })();

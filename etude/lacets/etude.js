@@ -378,7 +378,9 @@ function dessine(k) {
     const raison = Styles.empechement(etat.style, image, etat.mot);
     $('note-style').textContent = raison ? raison + ' (dessin classique)' : '';
     if (!raison) {
-      const o = { jeu: etat.jeu, grain: etat.grain, images: etat.images, titre: etat.titre, ticker: { lettres: etat.joues.lettres, couleurs: etat.joues.couleurs, position: positionDeLettre(k) } };
+      // l'oscilloscope garde la trace des huit images d'avant, une toutes les deux (la persistance du phosphore), dans l'ordre joué
+      const precedentes = etat.style === 'oscilloscope' ? Styles.precedentesDe(etat.images, k) : null;
+      const o = { jeu: etat.jeu, grain: etat.grain, images: etat.images, precedentes, titre: etat.titre, ticker: { lettres: etat.joues.lettres, couleurs: etat.joues.couleurs, position: positionDeLettre(k) } };
       if (etat.format === 'vertical') {   // l'aperçu de l'export vertical : le cadre 9:16 au milieu de la fenêtre, bandes grises autour
         const r = Styles.rectangleVertical(etat.calcul || etat.images), sv = 800 / r.h, ox = (800 - r.l * sv) / 2;
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#3a3d44'; ctx.fillRect(0, 0, toile.width, toile.height);
@@ -640,7 +642,7 @@ function brancheCommandes() {
     const b = $('b-mp4');
     b.disabled = true;
     try {
-      const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre', laine: 'laine', bulles: 'bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chainettes' }[etat.style];
+      const nom = { ascii: 'ascii', pixels: 'pixel', mosaique: 'mosaique', pointillisme: 'seurat', feutre: 'feutre', laine: 'laine', bulles: 'bulles', allumettes: 'allumettes', perles: 'perles', chainettes: 'chainettes', neon: 'neon', oscilloscope: 'oscilloscope', circuit: 'circuit', vannerie: 'vannerie' }[etat.style];
       const titre = etat.composite ? (etat.composite.v.concat(etat.composite.w)).map(nomLettre).join('') : titreDuSens(etat.mot, etat.sens, (m) => m.map(nomLettre).join(''));
       const seq = sequenceEtPositions();
       const blob = await Styles.mp4(seq.images, etat.style, etat.vue, { grain: etat.grain, jeu: etat.jeu, vertical: etat.format === 'vertical', codec: etat.codec, programme: true,
@@ -739,12 +741,12 @@ const jetonBrins = () => (etat.brins && etat.brins !== 'moyen' ? '_brins' + etat
 
 function metsAJourOptions() {
   $('s-jeu').closest('label').hidden = $('b-copie-ascii').hidden = etat.style !== 'ascii';
-  $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique', 'bulles', 'allumettes', 'perles', 'chainettes'].includes(etat.style);   // (les autres n'ont qu'un grain)
+  $('s-grain').closest('label').hidden = !['ascii', 'pixels', 'mosaique', 'bulles', 'allumettes', 'perles', 'chainettes', 'neon', 'oscilloscope', 'circuit', 'vannerie'].includes(etat.style);   // (les autres n'ont qu'un grain)
   $('s-format').closest('label').hidden = etat.style === 'classique';
   $('c-titre').closest('label').hidden = !(etat.style !== 'classique' && etat.format === 'vertical');
   $('s-codec').closest('label').hidden = etat.style === 'classique';
   $('b-gif').hidden = !['ascii', 'pixels'].includes(etat.style);
-  $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine', 'bulles', 'allumettes', 'perles', 'chainettes'].includes(etat.style);
+  $('b-mp4').hidden = !['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine', 'bulles', 'allumettes', 'perles', 'chainettes', 'neon', 'oscilloscope', 'circuit', 'vannerie'].includes(etat.style);
   $('reglages-retractation').hidden = etat.film !== 'retractation';
   CASES_OPTIONS.forEach((id) => {
     if (id === 'c-regions') return;
@@ -784,7 +786,8 @@ const duree = (s) => (s < 60 ? `${s.toFixed(1).replace('.', ',')} s` : `${Math.f
 // Le nom d'un fichier exporté : le sens (s'il n'est pas « nouer ») et le format vertical.
 // Le titre par défaut de chaque style, en format vertical (la chambre à bulles prend « Particules » si « Chambre à bulles » ne tient pas).
 const TITRES_PAR_DEFAUT = { mosaique: 'Mosaïque', ascii: 'ASCII', pixels: 'Pixel', pointillisme: 'Seurat', feutre: 'Cahier', laine: 'Couturière',
-  bulles: 'Chambre à bulles', allumettes: 'Allumettes', perles: 'Perles', chainettes: 'Bijouterie' };
+  bulles: 'Chambre à bulles', allumettes: 'Allumettes', perles: 'Perles', chainettes: 'Bijouterie', neon: 'Néon', oscilloscope: 'Oscilloscope',
+  circuit: 'Circuit imprimé', vannerie: 'Vannerie' };
 
 const suffixeDExport = () => (etat.sens !== 'nouer' ? '_' + etat.sens : '') + (etat.format === 'vertical' ? '_vertical' : '');
 
@@ -1533,7 +1536,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (q.has('bissect')) { etat.bissect = true; $('c-bissect').checked = true; }
     if (q.has('traversees')) { etat.traversees = true; $('c-traversees').checked = true; }
     if (q.has('adapte')) { etat.adapte = true; $('c-adapte').checked = true; }
-    if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine', 'bulles', 'allumettes', 'perles', 'chainettes'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=…
+    if (['ascii', 'pixels', 'mosaique', 'pointillisme', 'feutre', 'laine', 'bulles', 'allumettes', 'perles', 'chainettes', 'neon', 'oscilloscope', 'circuit', 'vannerie'].includes(q.get('style'))) { etat.style = q.get('style'); $('s-style').value = etat.style; }   // ?style=…
     etat.titre = TITRES_PAR_DEFAUT[etat.style] || 'Mosaïque'; $('c-titre').value = etat.titre;
     // ?sens=… (sinon : dénouer-nouer pour les styles artistiques, nouer sinon) ; ?format=vertical ; ?codec=av1
     if (SENS.includes(q.get('sens')) || q.get('sens') === 'autrement') { etat.sens = q.get('sens'); etat.sensChoisi = true; } else etat.sens = etat.style === 'classique' ? 'nouer' : 'denouer-nouer';

@@ -539,3 +539,32 @@ aucun objet ne touche un trou ; tout s'affine pour le film entier si deux trous 
   des identités est celle de la tresse (lacets conformes, triangulation et suffixes animés) et aucun trou ne bouge de plus de 14 px d'une image à
   l'autre. Piège : dans les lacets conformes, le tableau des trous d'une image suit les places d'avant l'échange jusqu'à l'image clé suivante :
   sur la dernière image, il n'est pas rangé de gauche à droite.
+
+**Quatre styles de plus : néon, oscilloscope, circuit imprimé, vannerie** (2026-12-03, demande de l'utilisateur ; la liste des idées est dans
+`../../etude_idees_de_styles.md`). `?style=neon|oscilloscope|circuit|vannerie` ; titres par défaut Néon, Oscilloscope, Circuit imprimé, Vannerie ;
+la taille se règle par le menu « grain » comme pour les autres styles d'objets (même `traitsEcartes`, même réduction pour tout le film quand deux
+trous se croisent de près).
+- **Néon** : tubes de verre lumineux (trois halos qui s'ajoutent au mur, un tube coloré, un cœur presque blanc, des pinces sombres) sur un mur de
+  briques sombres ; une couleur de gaz par lacet ; trous en ampoules, clou en boîtier d'alimentation (une diode rouge) ; titre en contour de tube,
+  décors en tubes droits, générateurs en lettres lumineuses.
+- **Oscilloscope** : traces de phosphore (halo, trace, cœur pâle) sur un quadrillage, une voie par lacet (vert, ambre, cyan, jaune, magenta…) ;
+  **persistance** : les huit images précédentes, une toutes les deux (`precedentesDe`), restent dessinées de plus en plus pâles (en addition de
+  lumière, de 0,5 à 0,03) ; le banc les donne à `dessine` (`opts.precedentes`) et l'export aussi ; les traînées sont découpées autour des trous
+  courants (aucune trace fantôme sur un trou) ; trous en croix de graticule, clou en point de synchronisation ; titre et générateurs en police à
+  chasse fixe, règle graduée, crochets de curseur autour du générateur en cours.
+- **Circuit imprimé** : pistes colorées comme des couches de CAO (rouge, bleu, jaune, magenta, vert, orange, cyan, blanc) sur un vernis vert ; trous
+  en vias (collerette de cuivre, trou noir), clou en connecteur à cinq broches dorées ; titre en sérigraphie dans un cadre aux coins coupés, rangée
+  de pastilles, générateurs dessinés comme des composants à deux plots de la couleur du lacet. **Le fond est une vraie carte** (demande de
+  l'utilisateur, « des pistes et des composants en fond ») : des bus de pistes parallèles à 45° qui partent des circuits intégrés, et, sur une grille
+  de cases de 120 px, des circuits intégrés (boîtier noir, broches, repère de la broche 1, cadre et nom en sérigraphie), des groupes de résistances
+  et de condensateurs, des condensateurs chimiques, des quartz, des connecteurs, des points de test ; tout reste sombre et discret, les plots du
+  fond sont carrés et sans trou (les seuls trous brillants sont les vias) ; dessiné une fois par cadrage (`carteDuCircuit`) ; le titre et les
+  générateurs sont posés sur une plaque de vernis.
+- **Vannerie** (idée de l'utilisateur) : une natte d'osier tressé (brins de paille horizontaux et verticaux, dessus et dessous alternés, fibres,
+  ombre aux bouts, le tressage suit le grain) ; les lacets sont des tresses d'osier teinté (brun, noir, brique, olive, blanc pelé, ocre…),
+  des lanières en chevrons sur une âme sombre ; **les trous sont des trous dans la vannerie** (une ouverture sombre, seize brins coupés
+  effilochés au bord) ; **le clou, un clou en bois** (tête ronde, cernes, fente) ; le titre et les générateurs sont en lanières d'osier clair sur
+  un bandeau d'osier sombre, entre des frises de chevrons.
+Le cache de `traitsEcartes` (les 16 dernières images) évite de recalculer les huit images de la traînée à chaque image. Vérifié par le calcul sur trois
+films et les quatre grains : la plus petite marge entre un lacet et un trou reste d'au moins 1,8 px (la vannerie réduit sa taille pour tout le film,
+aux gros grains, quand deux trous se croisent de près).
