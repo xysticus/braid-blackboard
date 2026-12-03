@@ -508,7 +508,8 @@ accepté par Instagram). En format vertical, chaque style a son titre en haut, d
 défilent en bas, chacun de la couleur du lacet dont le trou passe au-dessus, la lettre en cours mise en évidence : ASCII art (grosses lettres
 de █ ou de #, lignes ═◆═ ou =*=, générateurs en caractères soulignés de ▀ ou ^, le tout dans le texte copié), pixel art (lettres de pixels
 ombrées, frises en zigzag), Seurat (lettres en touches, guirlandes de points), feutre (écriture au feutre, vagues, la lettre en cours
-entourée), laine (lettres en fil de laine, fil ondulé), et les nouveaux styles. Titres par défaut, modifiables (champ « titre ») : Mosaïque,
+entourée), laine (lettres en fil de laine, fil ondulé), et les nouveaux styles. Un titre trop long rapetisse pour tenir dans la largeur, puis passe sur deux lignes, coupées à l'espace le plus proche du milieu, s'il
+devenait illisible (`lignesQuiTiennent`, `enLignes`). Titres par défaut, modifiables (champ « titre ») : Mosaïque,
 ASCII, Pixel, Seurat, Cahier, Couturière, Chambre à bulles (Particules s'il ne tient pas), Allumettes, Perles, Bijouterie.
 - **Chambre à bulles** (`?style=bulles`) : traces fines et blanches en pointillés de bulles sur fond sombre, un pointillé par lacet (tiret
   tiret, tiret point, point point…) ; trous en vertex d'où partent deux courtes spirales, clou en point d'impact ; générateurs soulignés du

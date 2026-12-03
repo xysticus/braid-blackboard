@@ -224,12 +224,19 @@ const Styles = (() => {
     const r0 = Math.floor((rect.contenu.y0 - rect.y0) / ch), r1 = Math.ceil((rect.contenu.y1 - rect.y0) / ch);
     const pose = (x, y, car, couleur, gras = false) => { if (x >= 0 && y >= 0 && x < cols && y < lignes) cases.set(x + ',' + y, { car, couleur, gras }); };
     if (r0 >= 9 && opts.titre) {
-      const hl = Math.min(9, Math.floor((r0 - 4) * 0.6));
-      // la toile : un pixel par colonne ; en hauteur, une ligne vaut ch / cw pixels (les cases sont plus hautes que larges)
-      const pasY = ch / cw;
-      const m = masqueDeTexte(opts.titre, hl * pasY / 1.15, '"DejaVu Sans", Verdana, sans-serif', 1.1, 800);
-      const lignesTitre = Math.round(m.h / pasY), y0 = Math.max(2, Math.round(r0 / 2 - lignesTitre / 2)), x0 = Math.round(cols / 2 - m.larg / 2);
-      for (let j = 0; j < lignesTitre; j++) for (let i = 0; i < m.larg; i++) if (m.plein(i, Math.round((j + 0.5) * pasY))) pose(x0 + i, y0 + j, traits ? '█' : '#', ASCII.trou, true);
+      // la toile : un pixel par colonne ; en hauteur, une ligne vaut ch / cw pixels (les cases sont plus hautes que larges) ; un titre long
+      // rapetisse, puis passe sur deux lignes (moins de 5 lignes de haut : illisible)
+      const pasY = ch / cw, police = '"DejaVu Sans", Verdana, sans-serif';
+      const hMax = Math.min(12, Math.floor((r0 - 4) * 0.7));
+      const { lignes: lt, h: hl } = lignesQuiTiennent(opts.titre, hMax * pasY / 1.15, 0.9 * cols, 5 * pasY / 1.15, police, 1.1, 800);
+      const masques = lt.map((l) => masqueDeTexte(l, hl, police, 1.1, 800));
+      const lignesTitre = masques.reduce((a, m) => a + Math.round(m.h / pasY), 0), y0 = Math.max(2, Math.round(r0 / 2 - lignesTitre / 2));
+      let yy = y0;
+      for (const m of masques) {
+        const n = Math.round(m.h / pasY), x0 = Math.round(cols / 2 - m.larg / 2);
+        for (let j = 0; j < n; j++) for (let i = 0; i < m.larg; i++) if (m.plein(i, Math.round((j + 0.5) * pasY))) pose(x0 + i, yy + j, traits ? '█' : '#', ASCII.trou, true);
+        yy += n;
+      }
       for (const y of [y0 - 2, y0 + lignesTitre + 1]) for (let x = Math.round(cols * 0.08); x < Math.round(cols * 0.92); x++) pose(x, y, (x % 6 === 3) ? (traits ? '◆' : '*') : (traits ? '═' : '='), ASCII.clou);
     }
     const t = opts.ticker;
@@ -349,10 +356,15 @@ const Styles = (() => {
       for (let j = 0; j < m.h; j++) for (let i = 0; i < m.larg; i++) if (m.plein(i, j)) pose(x0 + i, y0 + j, c);
     };
     if (haut >= 18 && opts.titre) {
-      const hl = Math.min(16, Math.floor(haut * 0.32));
-      const m = masqueDeTexte(opts.titre, hl, '"DejaVu Sans", Verdana, sans-serif', 1.1, 800);
-      const y0 = Math.round(haut / 2 - m.h / 2), x0 = Math.round(cols / 2 - m.larg / 2);
-      peint(m, x0, y0, PIXELS.bord, PIXELS.fosse);
+      // un titre long rapetisse, puis passe sur deux lignes (moins de 7 pixels de haut : illisible)
+      const police = '"DejaVu Sans", Verdana, sans-serif';
+      const { lignes, h } = lignesQuiTiennent(opts.titre, Math.min(16, Math.floor(haut * 0.32)), 0.9 * cols, 7, police, 1.1, 800);
+      const masques = lignes.map((l) => masqueDeTexte(l, Math.max(5, Math.floor(h)), police, 1.1, 800));
+      const hauteur = masques.reduce((a, m) => a + m.h, 0) - (masques.length - 1) * 4;
+      const y0 = Math.round(haut / 2 - hauteur / 2);
+      let y = y0;
+      for (const m of masques) { peint(m, Math.round(cols / 2 - m.larg / 2), y, PIXELS.bord, PIXELS.fosse); y += m.h - 4; }
+      const m = { h: hauteur };
       for (const y of [y0 - 2, y0 + m.h + 1]) for (let x = Math.round(cols * 0.08); x < Math.round(cols * 0.92); x++) pose(x, y + ((x >> 1) % 2), PIXELS.etoileVive);
     }
     const t = opts.ticker;
@@ -575,15 +587,18 @@ const Styles = (() => {
       const marge = 4;
       // la hauteur des lettres (le bloc fait 7 + 1 + 1,9 hl + 1 + 7 cases), plus une rangée de tesselles au-dessus et une au-dessous (demande
       // de l'utilisateur : en grain gros, sans elles, le titre n'avait que 6 rangées et ne se lisait pas) ; jamais moins de 8 rangées
-      const hl = Math.max(8, Math.min(22, (haut - marge - 16) / 2.1) + 2);
-      const bloc = 16 + 1.9 * hl;
+      const hMax = Math.max(8, Math.min(22, (haut - marge - 16) / 2.1) + 2);
+      // le titre tient dans 90 % de la largeur : un titre long rapetisse, puis passe sur deux lignes (moins de 8 rangées : illisible)
+      const { lignes, h: hl } = lignesQuiTiennent(titre, hMax, 0.9 * cols, 8, 'Georgia, "DejaVu Serif", serif', 1.25, 700);
+      const demi = lignes.length === 1 ? 0.95 * hl : 1.7 * hl;   // la demi-hauteur du texte, interligne compris
+      const bloc = 16 + 2 * demi;
       // l'ensemble remonté de 2 tesselles, et les frises desserrées d'une tesselle autour du texte (demande de l'utilisateur : le méandre se
       // dégage) ; la frise du haut garde au moins une tesselle de marge
-      const yc = Math.max(marge, (haut - bloc) / 2) + 8 + 0.95 * hl - 2;
+      const yc = Math.max(marge, (haut - bloc) / 2) + 8 + demi - 2;
       const largeurFrise = Math.floor(cols * 0.86 / 7) * 7 + 1, xf = Math.round((cols - largeurFrise) / 2);
-      frise(ctx, xf, Math.max(1, Math.round(yc - hl * 0.95 - 9)), largeurFrise, 900);
-      texteEnTesselles(ctx, titre, cols / 2, yc, hl, [MOSAIQUE.lacets[0], MOSAIQUE.lacets[5]], 700);
-      frise(ctx, xf, Math.round(yc + hl * 0.95 + 2), largeurFrise, 950);
+      frise(ctx, xf, Math.max(1, Math.round(yc - demi - 9)), largeurFrise, 900);
+      lignes.forEach((l, i) => texteEnTesselles(ctx, l, cols / 2, yc + (lignes.length === 1 ? 0 : (i - 0.5) * 1.5 * hl), hl, [MOSAIQUE.lacets[0], MOSAIQUE.lacets[5]], 700 + i));
+      frise(ctx, xf, Math.round(yc + demi + 2), largeurFrise, 950);
     }
     const t = opts.ticker;
     if (t && t.lettres && t.lettres.length && bas > 10) {
@@ -1240,6 +1255,22 @@ const Styles = (() => {
     return { larg, h, plein: (i, j) => i >= 0 && j >= 0 && i < larg && j < h && d[4 * (j * larg + i) + 3] > 110 };
   }
 
+  // Un titre trop long pour une ligne : coupé en deux à l'espace le plus proche du milieu (un seul mot : une ligne).
+  function enLignes(texte) {
+    const espaces = [...texte].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0);
+    if (!espaces.length) return [texte];
+    const i = espaces.reduce((a, b) => (Math.abs(b - texte.length / 2) < Math.abs(a - texte.length / 2) ? b : a));
+    return [texte.slice(0, i), texte.slice(i + 1)];
+  }
+  // La hauteur des lettres pour que chaque ligne tienne dans [largeur] cases : la ligne entière si elle reste au moins à [lisible] ; sinon
+  // deux lignes. Rend { lignes, h }.
+  function lignesQuiTiennent(texte, hMax, largeur, lisible, police, etire, poids) {
+    const fit = (lignes, h) => Math.min(h, ...lignes.map((l) => h * largeur / Math.max(1, masqueDeTexte(l, h, police, etire, poids).larg)));
+    let lignes = [texte], h = fit(lignes, hMax);
+    if (h < lisible && texte.includes(' ')) { lignes = enLignes(texte); h = fit(lignes, hMax * 0.62); }
+    return { lignes, h };
+  }
+
   const nomGenerateur = (k) => 'σ' + String(Math.abs(k)).replace(/\d/g, (c) => '₀₁₂₃₄₅₆₇₈₉'[Number(c)]) + (k < 0 ? '⁻¹' : '');
 
   // La place des bandeaux (en px de l'image) : au-dessus et au-dessous du méandre, dans le cadre vertical ; le titre et ses deux décors en
@@ -1417,7 +1448,12 @@ const Styles = (() => {
     let texte = opts.titre || '';
     if (H.remplace) texte = H.remplace(texte, P.x1 - P.x0, ctx, P.titre.h);
     H.decor(ctx, P.x0, P.x1, P.titre.decorHaut);
-    if (texte) H.titre(ctx, texte, P.cx, P.titre.cy, P.titre.h);
+    // un titre long rapetisse pour tenir entre les bouts des décors (lettres élargies de 15 % par les titres en points)
+    // trop petit (moins de 60 % de la hauteur prévue) : sur deux lignes, coupées à l'espace le plus proche du milieu
+    const ajuste = (lignes, hMax) => { ctx.font = `700 ${Math.round(hMax)}px Georgia, serif`; return Math.min(hMax, ...lignes.map((l) => hMax * (P.x1 - P.x0) / (ctx.measureText(l).width * 1.2))); };
+    let lignes = [texte], h = ajuste(lignes, P.titre.h);
+    if (h < 0.6 * P.titre.h && texte.includes(' ')) { lignes = enLignes(texte); h = ajuste(lignes, 0.62 * P.titre.h); }
+    if (texte) lignes.forEach((l, i) => H.titre(ctx, l, P.cx, P.titre.cy + (lignes.length === 1 ? 0 : (i - 0.5) * 1.15 * h), h));
     H.decor(ctx, P.x0, P.x1, P.titre.decorBas);
     const t = opts.ticker;
     if (t) fileDesGenerateurs(ctx, P, t, (txt, x, y, h, j, courante) => H.lettre(ctx, txt, x, y, h, t.couleurs && t.couleurs[j] !== undefined ? t.couleurs[j] : 0, courante));
