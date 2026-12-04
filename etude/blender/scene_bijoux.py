@@ -182,7 +182,7 @@ def courbe_de_lacet(i: int, donnees: dict, parent, groupe):
         cle.interpolation = "KEY_LINEAR"
     for k, im in enumerate(images):   # l'image k du film est à debut + k ; les clés sont à pas_images images l'une de l'autre
         cles.eval_time = cles.key_blocks[k].frame
-        cles.keyframe_insert("eval_time", frame=debut + im["k"])
+        cles.keyframe_insert("eval_time", frame=debut + im["t"])
     for fc in courbes_f(cles):
         for kp in fc.keyframe_points:
             kp.interpolation = "LINEAR"
@@ -308,6 +308,50 @@ def construit_bijoux(donnees: dict, parent, sortie=None) -> None:
     construit_fermoir(donnees, parent)
 
 
+PAS_NOMINAL = 0.12   # l'écart typique entre deux objets d'un lacet (perles, maillons, personnages), pour juger de la vitesse
+
+
+def retemporise(donnees: dict, cible: float) -> None:
+    """Donne à chaque image enregistrée son instant « t » (en images du film rendu, fractionnaire). Les objets d'un lacet sont posés à écart
+    constant depuis son départ : quand le lacet s'allonge, ils glissent le long de lui, jusqu'à 3 à 8 écarts par image aux pointes de chaque
+    lettre (le film calculé suit une courbe en cloche par lettre) : à 24 images par seconde cela saute (effet de la roue de chariot). On étire donc
+    le temps là où ça glisse vite : jamais plus de [cible] écarts par image (et au plus deux fois plus vite au repos). cible = 0 : le temps du banc."""
+    images = donnees["images"]
+    for im in images:
+        im["t"] = float(im["k"])
+    if cible <= 0 or len(images) < 3:
+        return
+
+    def reechantillonne_(pts, n=600):
+        p = np.array(pts)
+        c = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        t = np.linspace(0, c[-1], n)
+        return np.c_[np.interp(t, c, p[:, 0]), np.interp(t, c, p[:, 1])]
+
+    def objets(P):   # la position des objets : un tous les PAS_NOMINAL depuis le départ
+        c = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+        t = np.arange(PAS_NOMINAL / 2, c[-1], PAS_NOMINAL)
+        return np.c_[np.interp(t, c, P[:, 0]), np.interp(t, c, P[:, 1])]
+
+    formes = [[objets(reechantillonne_(l["pts"])) for l in im["lacets"]] for im in images]
+    v = []
+    for a in range(len(images) - 1):
+        vit = 0.0
+        for A, B in zip(formes[a], formes[a + 1]):
+            m = min(len(A), len(B))
+            if m:
+                vit = max(vit, np.percentile(np.hypot(*(B[:m] - A[:m]).T), 90) / PAS_NOMINAL)
+        v.append(vit / (images[a + 1]["k"] - images[a]["k"]))   # écarts par image du banc
+    v = np.array(v)
+    v = np.maximum(v, np.convolve(np.pad(v, 3, mode="edge"), np.ones(7) / 7, mode="valid"))   # on lisse vers le haut : l'allure ne change pas d'un coup
+    t = 0.0
+    for a in range(len(images) - 1):
+        images[a]["t"] = t
+        t += (images[a + 1]["k"] - images[a]["k"]) * max(0.5, v[a] / cible)
+    images[-1]["t"] = t
+    print(f"temps du film étiré : {images[-1]['k'] + 1} -> {int(math.ceil(t)) + 1} images (cible {cible} écarts par image)")
+
+
 def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> None:
     """[construit](donnees, parent, dossier de sortie) pose le décor sous le plateau ; [apres](donnees) est appelé une fois la lumière et la caméra posées
     (scene_noel.py s'en sert pour son propre décor)"""
@@ -318,8 +362,10 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> Non
     ap.add_argument("--film", action="store_true", dest="tout")
     ap.add_argument("--qualite", default="medium", choices=QUALITES)
     ap.add_argument("--format", default="hd", choices=FORMATS)
+    ap.add_argument("--cible", type=float, default=1.25, help="vitesse maximale des objets le long des lacets, en écarts par image ; 0 : le temps du banc (saccades)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)   # sous « blender -b -P », les arguments suivent « -- »
     donnees = json.load(open(args.scene))
+    retemporise(donnees, args.cible)
     mot = "_".join(str(x) for x in donnees["mot"])
     nom = f"bijoux_{donnees['style']}_{mot}" if prefixe == "bijoux" else f"{prefixe}_{mot}"
     sortie = Path(args.sortie)
@@ -345,7 +391,7 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> Non
         scene.camera.data.sensor_fit = "HORIZONTAL"
         scene.camera.data.angle = math.radians(donnees["camera"]["focale"] * 0.84)   # resserré pour que les lacets remplissent la largeur (le plateau déborde)
     scene.render.use_motion_blur = False   # les perles glissent le long des lacets : le flou de mouvement les étirait en tube lisse
-    dernier = donnees["images"][-1]["k"]
+    dernier = int(math.ceil(donnees["images"][-1]["t"]))
     scene.frame_start, scene.frame_end = 1, TENUE_DEBUT + dernier + 1 + TENUE_FIN
     vues_en_camera()
     blend = sortie / f"{nom}.blend"
@@ -353,8 +399,8 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> Non
     print(f"scène : {blend} ({time.time() - t0:.0f} s)")
 
     if args.image is not None:
-        k = donnees["images"][min(args.image - 1, len(donnees["images"]) - 1)]["k"]
-        scene.frame_set(TENUE_DEBUT + 1 + k)
+        k = donnees["images"][min(args.image - 1, len(donnees["images"]) - 1)]["t"]
+        scene.frame_set(TENUE_DEBUT + 1 + int(round(k)))
         scene.render.image_settings.file_format = "PNG"
         scene.render.filepath = str((sortie / f"{nom}_{args.image:04d}.png").resolve())
         t1 = time.time()

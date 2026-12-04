@@ -133,7 +133,7 @@ def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), t
 
 def fin_du_film(donnees: dict) -> int:
     """la dernière image (voir scene_bijoux.main : les images de pause du début et de la fin comprises)"""
-    return TENUE_DEBUT + donnees["images"][-1]["k"] + 1 + TENUE_FIN
+    return TENUE_DEBUT + int(math.ceil(donnees["images"][-1]["t"])) + 1 + TENUE_FIN
 
 
 def tourne_sur_lui_meme(objet, donnees: dict, tours: float) -> None:
@@ -318,7 +318,7 @@ def boules_des_trous(donnees: dict, parent, k: float) -> None:
         for im in images:
             tr = next(x for x in im["trous"] if x["id"] == ident)
             vide.location = (tr["u"], tr["v"], 0.0)
-            vide.keyframe_insert("location", frame=debut + im["k"])
+            vide.keyframe_insert("location", frame=debut + im["t"])
         anime_lineaire(vide)
 
 
