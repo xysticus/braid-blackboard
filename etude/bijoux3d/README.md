@@ -44,3 +44,22 @@ on enregistre, on rend. Mesures (Intel Arc Pro 140T, 1280 × 720, medium) : une 
 complet (624 images : le film dénouer-nouer de la scène, dont une image sur deux est enregistrée (289), plus des images de pause au début et à la fin) en 30 min. Si `ffmpeg` n'est pas dans le PATH de Windows, le script laisse les PNG :
 `ffmpeg -framerate 24 -i film_…/%04d.png -pix_fmt yuv420p -c:v libsvtav1 -crf 30 -preset 10 film_….mp4` (côté WSL).
 Sans Blender installé : un environnement conda en Python 3.11 avec `pip install bpy scipy pillow`, puis `python etude/blender/scene_bijoux.py <scene.json> <sortie>/ …` (processeur seulement).
+
+## Noël
+
+`etude/blender/scene_noel.py` (modèles dans `etude/blender/noel_modeles.py`) lit la même `scene.json` (le mot, la caméra, les lumières, les lacets et
+les trous sont ceux du banc) et la met en décor de fête, avec la même commande que ci-dessus (`scene_noel.py` à la place de `scene_bijoux.py` ;
+sorties `noel_<mot>.blend`, PNG, `film_noel_<mot>/`) :
+
+- le lacet 0 est une suite de quatorze boules de Noël (deux voisines ne se ressemblent jamais), le 1 une guirlande dorée, le 3 une guirlande de
+  paillettes argentées, le 2 une guirlande de personnages (lutins, rennes, traîneaux, pères Noël, cadeaux) ; le rôle suit l'indice `idx` du lacet,
+  la longueur des lacets de l'exemple a guidé ce choix ;
+- les trous sont de grosses boules décorées (rayon 0,25, fermoir doré) ; le clou est une étoile de verre rouge parallèle au plateau, sur son pied,
+  placée sur le rayon de la caméra qui passe par le clou : elle cache le départ des lacets (`HAUTEUR_ETOILE`, `ECHELLE_ETOILE`) ;
+- le plateau est un lit d'aiguilles de sapin : une texture dense dessinée en numpy (`sortie/texture_sapin.png`, couleur et relief en alpha, 75 s la
+  première fois, puis relue), sur un plan élargi pour remplir le cadre vertical. Des aiguilles en objets coûtaient 36 s par image, la texture 9 s ;
+- le monde est un ciel clair et chaud, parsemé de petites lumières colorées qui se reflètent dans les boules ; les tailles sont relatives au facteur
+  `f` du banc, la place entre les lacets (au moins 0,25 hors du clou, 0,28 autour d'un trou) limite celle des objets.
+
+Mesures (Intel Arc Pro 140T, 1080 × 1920, `rapide`) : environ 6 à 9 s par image. Pas encore vérifié : le film entier image par image (boules qui
+défilent sans saut, grosses boules sur les lacets).
