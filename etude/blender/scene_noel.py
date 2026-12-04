@@ -32,11 +32,11 @@ DECALAGE_FOND = 3.0        # le plan déborde surtout vers le fond (haut du plat
 COTE_FOND = (15.0, 23.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
 ECHELLE_PERSONNAGES = 1.8   # les personnages sont plus grands que les boules : ils doivent se reconnaître
 RAYON_GROSSES_BOULES = 0.25  # le lacet le plus proche d'un trou passe à 0,28 au plus près, à 0,4 d'ordinaire
-ECHELLE_ETOILE = 1.9   # l'étoile est grande, sur un long pied : elle cache ce qui passe dessous
+ECHELLE_ETOILE = 1.0   # une petite étoile, sans pied (posée juste au-dessus du clou)
 MARGE_LED = 0.2             # la guirlande de LED fait le tour du plateau, un peu en dehors
 DISTANCE_MIROIR = 6.0       # distance de l'étoile au miroir
 COTE_MIROIR = 6.0           # demi-côté du miroir
-HAUTEUR_ETOILE = 0.9   # hauteur de son centre au-dessus du plateau (les personnages montent à 0,5)
+HAUTEUR_ETOILE = 0.85   # hauteur de son centre au-dessus du plateau (les personnages montent à 0,5)
 TOURS_ETOILE = 1             # tours de l'étoile sur elle-même pendant le film (un nombre entier : le film boucle)
 TOURS_BOULES = 2             # tours des grosses boules, du père Noël et du lutin
 ARC_LAMPE = 65.0             # la lampe braquée sur l'étoile va de -ARC_LAMPE à +ARC_LAMPE degrés, puis revient
@@ -48,7 +48,7 @@ ORDRE_DES_PERSONNAGES = ["lutin", "renne", "renne", "traineau", "pere_noel", "ca
 
 # ---------------------------------------------------------------- nœuds de géométrie
 
-def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), tours: float = 0.0, fin: int = 2, ame=None):
+def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), tours: float = 0.0, fin: int = 2, ame=None, ecarte=None):
     """courbe -> une instance toutes les [pas] le long de la courbe, l'axe x de l'objet suivant la tangente ; l'instance numéro i est
     sources[i mod len(sources)] : les objets se suivent dans l'ordre de la liste"""
     g = bpy.data.node_groups.new(nom, "GeometryNodeTree")
@@ -65,6 +65,18 @@ def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), t
     aligne = n.new(classe)
     aligne.axis, aligne.pivot_axis = "X", "Z"
     liens.new(tangente.outputs[0], aligne.inputs["Vector"])
+    echelle = None
+    if ecarte:   # (u, v, rayon) : les objets à moins de [rayon] du clou ne sont pas dessinés (ils s'empilaient au point de départ des lacets)
+        cu, cv, rayon = ecarte
+        position = n.new("GeometryNodeInputPosition")
+        distance = n.new("ShaderNodeVectorMath")
+        distance.operation = "DISTANCE"
+        distance.inputs[1].default_value = (cu, cv, 0.0)
+        liens.new(position.outputs[0], distance.inputs[0])
+        echelle = n.new("ShaderNodeMath")   # la sélection : vrai loin du clou
+        echelle.operation = "GREATER_THAN"
+        echelle.inputs[1].default_value = rayon
+        liens.new(distance.outputs["Value"], echelle.inputs[0])
     joint = n.new("GeometryNodeJoinGeometry")
     S = len(sources)
     indice = n.new("GeometryNodeInputIndex")
@@ -106,13 +118,22 @@ def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), t
             liens.new(vecteur.outputs[0], tourne.inputs["Rotate By"])
             rotation = tourne.outputs[0]
         liens.new(rotation, inst.inputs["Rotation"])
+        if echelle is not None and S == 1:
+            liens.new(echelle.outputs[0], inst.inputs["Selection"])
         if S > 1:
             egal = n.new("ShaderNodeMath")
             egal.operation = "COMPARE"
             liens.new(reste.outputs[0], egal.inputs[0])
             egal.inputs[1].default_value = float(s)
             egal.inputs[2].default_value = 0.5
-            liens.new(egal.outputs[0], inst.inputs["Selection"])
+            if echelle is not None:   # cette source, et loin du clou
+                et = n.new("ShaderNodeMath")
+                et.operation = "MULTIPLY"
+                liens.new(egal.outputs[0], et.inputs[0])
+                liens.new(echelle.outputs[0], et.inputs[1])
+                liens.new(et.outputs[0], inst.inputs["Selection"])
+            else:
+                liens.new(egal.outputs[0], inst.inputs["Selection"])
         liens.new(inst.outputs[0], joint.inputs[0])
     if ame is not None:   # (matériau, rayon) : un fil qui suit toute la courbe
         cercle = n.new("GeometryNodeCurvePrimitiveCircle")
@@ -239,10 +260,15 @@ def texture_de_sapin(larg: float, haut: float, chemin: Path, centres: list, px_p
             m = np.minimum(gaussian_filter(m, 3), 0.9)   # jamais un blanc plat : on devine les aiguilles dessous
             creux = gaussian_filter(rng.random(m.shape).astype(np.float32), 6)
             creux = (creux - creux.min()) / (creux.max() - creux.min())
-            brillant = 0.78 + 0.16 * creux + 0.06 * rng.random(m.shape).astype(np.float32)   # des creux et des bosses de neige
+            gros = gaussian_filter(rng.random(m.shape).astype(np.float32), 22)
+            gros = (gros - gros.min()) / (gros.max() - gros.min())
+            haut_neige = 0.55 * creux + 0.45 * gros                                  # le relief de la neige : des bosses douces, des rides
+            gy, gx = np.gradient(gaussian_filter(haut_neige, 2.0))
+            relief = np.clip(-(gx * 0.7 + gy * 0.7) * 38.0, -0.5, 0.5)               # ombrage tiré du relief (lumière venant du haut à gauche), ombres bleutées
+            brillant = np.clip(0.80 + 0.16 * haut_neige + 0.35 * relief, 0.45, 1.0) + 0.04 * rng.random(m.shape).astype(np.float32)
             boite = img[r0:r1, c0:c1]
             boite[..., :3] = boite[..., :3] * (1 - m[..., None]) + neige * brillant[..., None] * m[..., None]
-            boite[..., 3] = boite[..., 3] * (1 - m) + (0.55 + 0.4 * m) * m
+            boite[..., 3] = boite[..., 3] * (1 - m) + (0.05 + 0.95 * haut_neige) * m   # le relief monte avec la neige (alpha = hauteur)
     img = np.clip(img, 0.0, 1.0)
     chemin.parent.mkdir(parents=True, exist_ok=True)
     image = bpy.data.images.new("aiguilles_ecrite", W, H, alpha=True)
@@ -285,7 +311,7 @@ def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     larg, haut = COTE_FOND
     y0, y1 = DECALAGE_FOND - haut / 2, DECALAGE_FOND + haut / 2
     sommets = [(-larg / 2, y0, -0.01), (larg / 2, y0, -0.01), (larg / 2, y1, -0.01), (-larg / 2, y1, -0.01)]
-    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}_neige_cadre4.png",
+    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}_neige_cadre5.png",
                               coins_du_cadre(donnees))   # la taille dans le nom : une autre taille, une autre texture
     m = bpy.data.materials.new("lit_de_sapin")
     arbre, nodes, liens = noeuds(m)
@@ -305,8 +331,19 @@ def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     liens.new(tex.outputs["Alpha"], bosse.inputs["Height"])
     liens.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     liens.new(bosse.outputs[0], bsdf.inputs["Normal"])
-    bsdf.inputs["Roughness"].default_value = 0.5
-    bsdf.inputs["Specular IOR Level"].default_value = 0.4
+    # des aiguilles vernies (reflets des petites lumières) ; la neige (les pixels clairs) reste mate
+    luma = nodes.new("ShaderNodeRGBToBW")
+    liens.new(tex.outputs["Color"], luma.inputs["Color"])
+    rugosite = nodes.new("ShaderNodeMapRange")
+    rugosite.inputs["From Min"].default_value, rugosite.inputs["From Max"].default_value = 0.5, 0.72
+    rugosite.inputs["To Min"].default_value, rugosite.inputs["To Max"].default_value = 0.3, 0.85
+    liens.new(luma.outputs[0], rugosite.inputs["Value"]); liens.new(rugosite.outputs[0], bsdf.inputs["Roughness"])
+    reflet = nodes.new("ShaderNodeMapRange")
+    reflet.inputs["From Min"].default_value, reflet.inputs["From Max"].default_value = 0.5, 0.72
+    reflet.inputs["To Min"].default_value, reflet.inputs["To Max"].default_value = 0.7, 0.25
+    liens.new(luma.outputs[0], reflet.inputs["Value"]); liens.new(reflet.outputs[0], bsdf.inputs["Specular IOR Level"])
+    bsdf.inputs["Coat Weight"].default_value = 0.08          # un vernis léger sur les aiguilles
+    bsdf.inputs["Coat Roughness"].default_value = 0.2
     sb.objet_de_maillage("fond_de_sapin", sommets, [(0, 1, 2, 3)], m, parent)
 
 
@@ -406,13 +443,7 @@ def etoile_du_sapin(donnees: dict, parent, k: float) -> None:
         vers_cam = (pos_cam - clou).normalized()
         centre = clou + vers_cam * (haut / vers_cam.dot(N))
         base = centre - N * haut                # le pied de l'étoile, perpendiculaire au plateau
-        pivot = bpy.data.objects.new(f"pivot_etoile_{n + 1}", None)       # le repère de l'étoile : elle tourne autour de son axe z
-        bpy.context.scene.collection.objects.link(pivot)
-        pivot.matrix_world = mathutils.Matrix.Translation(centre) @ rotation
-        etoile = nm.etoile_de_sapin().objet(f"etoile_{n + 1}", k * ECHELLE_ETOILE, parent=pivot, cache=False)
-        tourne_sur_lui_meme(etoile, donnees, TOURS_ETOILE)
-        pied = nm.pied_etoile(haut, k * ECHELLE_ETOILE).objet(f"pied_etoile_{n + 1}", 1.0, cache=False)
-        pied.matrix_world = mathutils.Matrix.Translation(base) @ rotation
+        # plus d'étoile (retirée à la demande de l'utilisateur) : la calotte dorée du clou reçoit seule le miroir, le projecteur en arc et les éclats
         miroir_au_dessus(centre, pos_cam, N, mathutils.Vector((0.0, 0.0, 0.0)))
         lampe_en_arc(donnees, centre)
         # de petites lampes vives autour de l'étoile : chacune allume une facette différente (des éclats, pas un aplat)
@@ -468,7 +499,9 @@ def construit_noel(donnees: dict, parent, sortie: Path) -> None:
     fond_de_sapin(donnees, parent, sortie)
     for i, lacet in enumerate(images[0]["lacets"]):
         sources, pas, tournent = sources_du_role(lacet["idx"] % 4, k)
-        sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas, tournent, TOURS_BOULES, fin_du_film(donnees)))
+        cu, cv = images[0]["clous"][0]
+        sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas, tournent, TOURS_BOULES, fin_du_film(donnees),
+                                                              ecarte=(cu, cv, 0.8 * k) if lacet["idx"] % 4 == 2 else None))   # le lacet des sujets : pas ceux du clou
     boules_des_trous(donnees, parent, k)
     guirlande_de_led(donnees, parent, k)
     etoile_du_sapin(donnees, parent, k)
