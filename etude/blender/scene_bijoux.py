@@ -155,6 +155,40 @@ def groupe_de_repartition(nom: str, source, pas: float):
     return g
 
 
+def courbe_de_lacet(i: int, donnees: dict, parent, groupe):
+    """la courbe animée du lacet i (une clé de forme par image enregistrée), qui porte le nœud de géométrie [groupe]"""
+    images = donnees["images"]
+    debut, pas_images = 1 + TENUE_DEBUT, donnees["pas_images"]
+    courbe = bpy.data.curves.new(f"lacet_{i + 1}", "CURVE")
+    courbe.dimensions = "3D"
+    spline = courbe.splines.new("POLY")
+    spline.points.add(NB_POINTS - 1)
+    objet = bpy.data.objects.new(f"lacet_{i + 1}", courbe)
+    bpy.context.scene.collection.objects.link(objet)
+    objet.parent = parent
+    mod = objet.modifiers.new("repartition", "NODES")
+    mod.node_group = groupe
+
+    formes = [reechantillonne(np.array(im["lacets"][i]["pts"]), NB_POINTS) for im in images]
+    for j, pt in enumerate(spline.points):
+        pt.co = (formes[0][j, 0], formes[0][j, 1], 0.0, 1.0)
+    objet.shape_key_add(name="image_1", from_mix=False)
+    cles = courbe.shape_keys
+    cles.use_relative = False
+    for k in range(1, len(images)):
+        cle = objet.shape_key_add(name=f"image_{k + 1}", from_mix=False)
+        cle.data.foreach_set("co", np.c_[formes[k], np.zeros(NB_POINTS)].ravel())
+    for cle in cles.key_blocks:
+        cle.interpolation = "KEY_LINEAR"
+    for k, im in enumerate(images):   # l'image k du film est à debut + k ; les clés sont à pas_images images l'une de l'autre
+        cles.eval_time = cles.key_blocks[k].frame
+        cles.keyframe_insert("eval_time", frame=debut + im["k"])
+    for fc in courbes_f(cles):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+    return objet
+
+
 def construit_lacets(donnees: dict, parent, perles: bool) -> None:
     images = donnees["images"]
     couleurs = donnees["couleurs"]["perles" if perles else "ors"]
@@ -180,33 +214,7 @@ def construit_lacets(donnees: dict, parent, perles: bool) -> None:
             s2, f2 = maillon(a, b, rt, "xz", (pas_m, 0, b + rt))        # de chant, sa barre basse sur le velours ; ses bouts passent dans les trous des maillons à plat
             source = objet_de_maillage(f"maillons_{i + 1}", s1 + s2, f1 + [tuple(j + len(s1) for j in fa) for fa in f2], materiau_or(coul), cache=True)
             pas = 2 * pas_m
-        courbe = bpy.data.curves.new(f"lacet_{i + 1}", "CURVE")
-        courbe.dimensions = "3D"
-        spline = courbe.splines.new("POLY")
-        spline.points.add(NB_POINTS - 1)
-        objet = bpy.data.objects.new(f"lacet_{i + 1}", courbe)
-        bpy.context.scene.collection.objects.link(objet)
-        objet.parent = parent
-        mod = objet.modifiers.new("repartition", "NODES")
-        mod.node_group = groupe_de_repartition(f"repartition_{i + 1}", source, pas)
-
-        formes = [reechantillonne(np.array(im["lacets"][i]["pts"]), NB_POINTS) for im in images]
-        for j, pt in enumerate(spline.points):
-            pt.co = (formes[0][j, 0], formes[0][j, 1], 0.0, 1.0)
-        objet.shape_key_add(name="image_1", from_mix=False)
-        cles = courbe.shape_keys
-        cles.use_relative = False
-        for k in range(1, len(images)):
-            cle = objet.shape_key_add(name=f"image_{k + 1}", from_mix=False)
-            cle.data.foreach_set("co", np.c_[formes[k], np.zeros(NB_POINTS)].ravel())
-        for cle in cles.key_blocks:
-            cle.interpolation = "KEY_LINEAR"
-        for k, im in enumerate(images):   # l'image k du film est à debut + k ; les clés sont à pas_images images l'une de l'autre
-            cles.eval_time = cles.key_blocks[k].frame
-            cles.keyframe_insert("eval_time", frame=debut + im["k"])
-        for fc in courbes_f(cles):
-            for kp in fc.keyframe_points:
-                kp.interpolation = "LINEAR"
+        courbe_de_lacet(i, donnees, parent, groupe_de_repartition(f"repartition_{i + 1}", source, pas))
 
 
 # ---------------------------------------------------------------- fermoir, velours, éclairage
@@ -294,7 +302,15 @@ def construit_lumiere_et_camera(donnees: dict) -> None:
     c.target = cible; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
 
 
-def main() -> None:
+def construit_bijoux(donnees: dict, parent, sortie=None) -> None:
+    construit_velours(donnees, parent)
+    construit_lacets(donnees, parent, donnees["style"] == "perles")
+    construit_fermoir(donnees, parent)
+
+
+def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> None:
+    """[construit](donnees, parent, dossier de sortie) pose le décor sous le plateau ; [apres](donnees) est appelé une fois la lumière et la caméra posées
+    (scene_noel.py s'en sert pour son propre décor)"""
     ap = argparse.ArgumentParser()
     ap.add_argument("scene")
     ap.add_argument("sortie")
@@ -304,9 +320,8 @@ def main() -> None:
     ap.add_argument("--format", default="hd", choices=FORMATS)
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)   # sous « blender -b -P », les arguments suivent « -- »
     donnees = json.load(open(args.scene))
-    perles = donnees["style"] == "perles"
     mot = "_".join(str(x) for x in donnees["mot"])
-    nom = f"bijoux_{donnees['style']}_{mot}"
+    nom = f"bijoux_{donnees['style']}_{mot}" if prefixe == "bijoux" else f"{prefixe}_{mot}"
     sortie = Path(args.sortie)
     sortie.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -321,10 +336,10 @@ def main() -> None:
         for lig in range(3):
             m[lig][col] = v[lig]
     parent.matrix_world = m
-    construit_velours(donnees, parent)
-    construit_lacets(donnees, parent, perles)
-    construit_fermoir(donnees, parent)
+    construit(donnees, parent, sortie)
     construit_lumiere_et_camera(donnees)
+    if apres is not None:
+        apres(donnees)
     configure_rendu(args.qualite, args.format)
     if scene.render.resolution_y > scene.render.resolution_x:   # cadrage vertical : le champ de la vue du banc devient le champ horizontal (les lacets remplissent la largeur)
         scene.camera.data.sensor_fit = "HORIZONTAL"

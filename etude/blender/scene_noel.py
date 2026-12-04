@@ -1,0 +1,319 @@
+"""Noël : la scène des lacets en décor de fête (Blender, Cycles), à partir de la scène enregistrée par le banc 3D des bijoux
+(etude/bijoux3d/sortie/scene.json : le mot, la caméra, les lumières, les lacets et les trous sont ceux du banc).
+
+  - le lacet 0 est une suite de boules de Noël (quatorze sortes, sans lien entre elles, toutes différentes de leurs voisines) ;
+  - le lacet 1 est une guirlande brillante dorée, le lacet 3 une guirlande de paillettes argentées ;
+  - le lacet 2 est une guirlande de personnages : lutins, rennes, traîneaux, pères Noël et cadeaux ;
+  - les trous sont de grosses boules décorées (rouge et or, bleu givré, miroir à facettes, bonbon) qui suivent le mouvement des trous ;
+  - le clou, en haut, est l'étoile du sapin ;
+  - le plateau est un lit d'aiguilles de sapin parsemé d'éclats d'or : une seule texture dense, dessinée en numpy (sortie/texture_sapin.png,
+    couleur et relief), sans un objet de plus dans la scène ; le plan est élargi pour remplir le cadre.
+
+Usage (comme scene_bijoux.py ; sous WSL, le Blender de Windows : voir etude/bijoux3d/README.md) :
+  blender -b -P etude/blender/scene_noel.py -- etude/bijoux3d/sortie/scene.json etude/bijoux3d/sortie/ [--image N | --film] [--qualite …] [--format …]
+Sorties : sortie/noel_<mot>.blend, PNG, film_noel_<mot>/, MP4.
+"""
+
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bpy
+import mathutils
+import numpy as np
+
+import noel_modeles as nm
+import scene_bijoux as sb
+from scene_tubes import TENUE_DEBUT, courbes_f, noeuds, rampe
+
+COTE_FOND = (15.0, 17.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
+ECHELLE_PERSONNAGES = 1.8   # les personnages sont plus grands que les boules : ils doivent se reconnaître
+RAYON_GROSSES_BOULES = 0.25  # le lacet le plus proche d'un trou passe à 0,28 au plus près, à 0,4 d'ordinaire
+ECHELLE_ETOILE = 1.9   # l'étoile est grande, sur un long pied : elle cache ce qui passe dessous
+HAUTEUR_ETOILE = 0.9   # hauteur de son centre au-dessus du plateau (les personnages montent à 0,5)
+ORDRE_DES_BOULES = [0, 7, 3, 9, 5, 12, 1, 10, 6, 13, 2, 8, 4, 11]   # deux voisines ne se ressemblent jamais
+ORDRE_DES_PERSONNAGES = ["lutin", "renne", "renne", "traineau", "pere_noel", "cadeau_rouge", "lutin", "cadeau_bleu", "pere_noel",
+                         "cadeau_vert", "renne", "cadeau_violet"]
+
+
+# ---------------------------------------------------------------- nœuds de géométrie
+
+def groupe_sequence(nom: str, sources: list, pas: float):
+    """courbe -> une instance toutes les [pas] le long de la courbe, l'axe x de l'objet suivant la tangente ; l'instance numéro i est
+    sources[i mod len(sources)] : les objets se suivent dans l'ordre de la liste"""
+    g = bpy.data.node_groups.new(nom, "GeometryNodeTree")
+    g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    n, liens = g.nodes, g.links
+    entree, sortie = n.new("NodeGroupInput"), n.new("NodeGroupOutput")
+    resample = n.new("GeometryNodeResampleCurve")
+    resample.inputs["Mode"].default_value = "Length"
+    resample.inputs["Length"].default_value = pas
+    liens.new(entree.outputs[0], resample.inputs["Curve"])
+    tangente = n.new("GeometryNodeInputTangent")
+    classe = "FunctionNodeAlignRotationToVector" if hasattr(bpy.types, "FunctionNodeAlignRotationToVector") else "FunctionNodeAlignEulerToVector"
+    aligne = n.new(classe)
+    aligne.axis, aligne.pivot_axis = "X", "Z"
+    liens.new(tangente.outputs[0], aligne.inputs["Vector"])
+    joint = n.new("GeometryNodeJoinGeometry")
+    S = len(sources)
+    indice = n.new("GeometryNodeInputIndex")
+    reste = n.new("ShaderNodeMath")
+    reste.operation = "MODULO"
+    reste.inputs[1].default_value = float(S)
+    liens.new(indice.outputs[0], reste.inputs[0])
+    for s, source in enumerate(sources):
+        info = n.new("GeometryNodeObjectInfo")
+        info.transform_space = "ORIGINAL"
+        info.inputs["Object"].default_value = source
+        inst = n.new("GeometryNodeInstanceOnPoints")
+        liens.new(resample.outputs["Curve"], inst.inputs["Points"])
+        liens.new(info.outputs["Geometry"], inst.inputs["Instance"])
+        liens.new(aligne.outputs[0], inst.inputs["Rotation"])
+        if S > 1:
+            egal = n.new("ShaderNodeMath")
+            egal.operation = "COMPARE"
+            liens.new(reste.outputs[0], egal.inputs[0])
+            egal.inputs[1].default_value = float(s)
+            egal.inputs[2].default_value = 0.5
+            liens.new(egal.outputs[0], inst.inputs["Selection"])
+        liens.new(inst.outputs[0], joint.inputs[0])
+    liens.new(joint.outputs[0], sortie.inputs[0])
+    return g
+
+
+# ---------------------------------------------------------------- le décor
+
+def anime_lineaire(objet) -> None:
+    for fc in courbes_f(objet):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+
+
+def trace(img, rng, x, y, angle, longueur, col0, col1, haut, large: int) -> None:
+    """dessine des segments (position, angle, longueur en pixels) dans [img] (hauteur, largeur, 4) : couleur de col0 à col1 le long du
+    segment, hauteur [haut] en alpha ; chaque segment recouvre les précédents (algorithme du peintre)"""
+    H, W = img.shape[:2]
+    M = int(longueur.max() / 0.8) + 2
+    t = np.linspace(0.0, 1.0, M, dtype=np.float32)[None, :]
+    px = x[:, None] + np.cos(angle)[:, None] * longueur[:, None] * t
+    py = y[:, None] + np.sin(angle)[:, None] * longueur[:, None] * t
+    couleur = col0[:, None, :] * (1 - t[..., None]) + col1[:, None, :] * t[..., None]
+    ix, iy = np.floor(px).astype(np.int64), np.floor(py).astype(np.int64)
+    valeurs = np.concatenate([couleur, np.broadcast_to(haut[:, None, None], (len(x), M, 1))], axis=2).reshape(-1, 4)
+    for dy in range(-(large - 1), 2):
+        for dx in range(-(large - 1), 2):
+            xx, yy = (ix + dx).ravel(), (iy + dy).ravel()
+            ok = (xx >= 0) & (xx < W) & (yy >= 0) & (yy < H)
+            bord = 0.75 if (dx in (-(large - 1), 1) or dy in (-(large - 1), 1)) and large > 1 else 1.0   # le bord d'une aiguille est un peu plus sombre
+            v = valeurs[ok]
+            img[yy[ok], xx[ok]] = np.concatenate([v[:, :3] * bord, v[:, 3:]], axis=1)
+
+
+def texture_de_sapin(larg: float, haut: float, chemin: Path, px_par_unite: float = 270.0, graine: int = 11) -> Path:
+    """le lit d'aiguilles de sapin : un PNG (couleur en RVB, relief en alpha) dessiné ici, sans le moindre objet de plus dans la scène.
+    Une couche sombre au fond, des brindilles, puis des gerbes de trois aiguilles qui divergent, de plus en plus claires ; chacune
+    recouvre les précédentes, le relief suit cet ordre, et des éclats d'or finissent le tout."""
+    if chemin.exists():
+        return chemin
+    from scipy.ndimage import gaussian_filter
+    rng = np.random.default_rng(graine)
+    W, H = int(larg * px_par_unite), int(haut * px_par_unite)
+    img = np.zeros((H, W, 4), np.float32)
+    img[..., :3] = (0.004, 0.02, 0.012)
+    palette = np.array([rgb_lin(c) for c in ("#03281a", "#08492a", "#0f5c30", "#176c36", "#2a6a26", "#3c5a22")], np.float32)
+    brun = np.array([rgb_lin(c) for c in ("#3a2614", "#5a3a1c", "#7a5222")], np.float32)
+    n_gerbes = int(larg * haut * 1100)
+    par_lot = 12000
+
+    def gerbes(n, sombre, h_debut, h_fin):
+        for debut in range(0, n, par_lot):
+            m = min(par_lot, n - debut)
+            hh = np.linspace(h_debut, h_fin, m, dtype=np.float32)          # plus tard = plus haut
+            x, y = rng.uniform(0, W, m), rng.uniform(0, H, m)
+            ang0 = rng.uniform(0, 2 * np.pi, m)
+            echelle = rng.uniform(0.7, 1.4, m)
+            teinte = palette[rng.integers(0, len(palette), m)]
+            teinte = np.where(rng.random((m, 1)) < 0.06, brun[rng.integers(0, len(brun), m)], teinte)   # quelques aiguilles sèches
+            for ecart, lon in ((-0.24, 0.36), (0.0, 0.46), (0.24, 0.38)):
+                L = (lon * echelle * px_par_unite).astype(np.float32)
+                c0, c1 = teinte * (0.35 if sombre else 0.55), teinte * (0.8 if sombre else 1.35)
+                trace(img, rng, x.astype(np.float32), y.astype(np.float32), (ang0 + ecart).astype(np.float32), L, c0.astype(np.float32),
+                      c1.astype(np.float32), hh, 1 if sombre else 2)
+
+    gerbes(int(n_gerbes * 0.45), True, 0.05, 0.4)
+    m = int(larg * haut * 0.7)           # les brindilles : plus larges, par-dessus la couche sombre
+    x, y = rng.uniform(0, W, m).astype(np.float32), rng.uniform(0, H, m).astype(np.float32)
+    trace(img, rng, x, y, rng.uniform(0, 2 * np.pi, m).astype(np.float32), (rng.uniform(0.6, 1.1, m) * px_par_unite).astype(np.float32),
+          (brun[rng.integers(0, 3, m)] * 0.6).astype(np.float32), brun[rng.integers(0, 3, m)].astype(np.float32),
+          np.full(m, 0.45, np.float32), 3)
+    gerbes(int(n_gerbes * 0.8), False, 0.45, 1.0)
+    # des éclats d'or, très petits, avec un peu de relief
+    m = int(larg * haut * 25)
+    x, y = rng.uniform(0, W, m).astype(np.float32), rng.uniform(0, H, m).astype(np.float32)
+    or_ = np.array(rgb_lin("#ffd24a"), np.float32)
+    trace(img, rng, x, y, np.zeros(m, np.float32), np.full(m, 1.5, np.float32), np.tile(or_ * 1.6, (m, 1)), np.tile(or_ * 1.6, (m, 1)),
+          np.full(m, 1.0, np.float32), 2)
+    # de grandes plages un peu plus claires ou plus sombres
+    ombre = gaussian_filter(rng.random((H // 8, W // 8)).astype(np.float32), 18)
+    ombre = (ombre - ombre.min()) / (ombre.max() - ombre.min())
+    ombre = np.repeat(np.repeat(0.7 + 0.6 * ombre, 8, axis=0), 8, axis=1)
+    ombre = np.pad(ombre, ((0, H - ombre.shape[0]), (0, W - ombre.shape[1])), mode="edge")
+    img[..., :3] *= ombre[..., None]
+    img = np.clip(img, 0.0, 1.0)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    image = bpy.data.images.new("aiguilles_ecrite", W, H, alpha=True)
+    image.colorspace_settings.name = "Non-Color"   # les octets du PNG sont écrits tels quels (ce sont des valeurs sRGB)
+    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(img[::-1].ravel())     # Blender compte les lignes depuis le bas
+    image.filepath_raw = str(chemin)
+    image.file_format = "PNG"
+    image.save()
+    bpy.data.images.remove(image)
+    return chemin
+
+
+def rgb_lin(c: str) -> tuple:
+    """couleur hexadécimale sRGB -> linéaire (les pixels du PNG sont en sRGB : on écrit donc la valeur sRGB, voir texture_de_sapin)"""
+    return tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
+    larg, haut = COTE_FOND
+    sommets = [(-larg / 2, -haut / 2, -0.01), (larg / 2, -haut / 2, -0.01), (larg / 2, haut / 2, -0.01), (-larg / 2, haut / 2, -0.01)]
+    fichier = texture_de_sapin(larg, haut, sortie / "texture_sapin.png")
+    m = bpy.data.materials.new("lit_de_sapin")
+    arbre, nodes, liens = noeuds(m)
+    fin = nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    liens.new(bsdf.outputs[0], fin.inputs["Surface"])
+    coord = nodes.new("ShaderNodeTexCoord")
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(fichier))
+    tex.image.colorspace_settings.name = "sRGB"
+    tex.image.alpha_mode = "CHANNEL_PACKED"
+    tex.interpolation = "Smart"
+    liens.new(coord.outputs["Generated"], tex.inputs["Vector"])
+    bosse = nodes.new("ShaderNodeBump")
+    bosse.inputs["Strength"].default_value = 1.0
+    bosse.inputs["Distance"].default_value = 0.035
+    liens.new(tex.outputs["Alpha"], bosse.inputs["Height"])
+    liens.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    liens.new(bosse.outputs[0], bsdf.inputs["Normal"])
+    bsdf.inputs["Roughness"].default_value = 0.5
+    bsdf.inputs["Specular IOR Level"].default_value = 0.4
+    sb.objet_de_maillage("fond_de_sapin", sommets, [(0, 1, 2, 3)], m, parent)
+
+
+def sources_du_role(role: int, k: float) -> tuple:
+    """(objets sources dans l'ordre, pas entre deux instances) d'un lacet, selon ce qu'il porte"""
+    if role == 0:
+        return [nm.boule_de_noel(v).objet(f"boule_{v}", k) for v in ORDRE_DES_BOULES], 2.08 * nm.R_BOULE * k
+    if role == 1:
+        return [nm.touffe_doree(v).objet(f"touffe_doree_{v}", k) for v in range(4)], 0.026 * k
+    if role == 2:
+        faits = {"lutin": nm.lutin(), "renne": nm.renne(), "traineau": nm.traineau(), "pere_noel": nm.pere_noel(),
+                 "cadeau_rouge": nm.cadeau("#c8102e", nm.OR), "cadeau_bleu": nm.cadeau("#2a5fd0", "#dcdce4"),
+                 "cadeau_vert": nm.cadeau("#18803a", "#d01030"), "cadeau_violet": nm.cadeau("#7a2ab8", nm.OR)}
+        objets = {nom: a.objet(f"perso_{nom}", k * ECHELLE_PERSONNAGES) for nom, a in faits.items()}
+        return [objets[nom] for nom in ORDRE_DES_PERSONNAGES], 0.31 * k * ECHELLE_PERSONNAGES
+    return [nm.paillettes_argent(v).objet(f"paillettes_{v}", k) for v in range(3)], 0.04 * k
+
+
+def boules_des_trous(donnees: dict, parent, k: float) -> None:
+    images = donnees["images"]
+    debut = 1 + TENUE_DEBUT
+    for t in images[0]["trous"]:
+        ident = t["id"]
+        vide = bpy.data.objects.new(f"trou_{ident}", None)
+        bpy.context.scene.collection.objects.link(vide)
+        vide.parent = parent
+        nm.grosse_boule(ident, RAYON_GROSSES_BOULES * k).objet(f"grosse_boule_{ident}", 1.0, parent=vide, cache=False)
+        for im in images:
+            tr = next(x for x in im["trous"] if x["id"] == ident)
+            vide.location = (tr["u"], tr["v"], 0.0)
+            vide.keyframe_insert("location", frame=debut + im["k"])
+        anime_lineaire(vide)
+
+
+def etoile_du_sapin(donnees: dict, parent, k: float) -> None:
+    """l'étoile est parallèle au plateau (la pointe vers le haut du plateau), sur un long pied perpendiculaire au plateau ; son centre est sur
+    le rayon de la caméra qui passe par le clou, à HAUTEUR_ETOILE au-dessus du plateau : vue de la caméra, elle recouvre le départ des lacets"""
+    pl, cam = donnees["plateau"], donnees["camera"]
+    U, V, N = (mathutils.Vector(sb.vers_blender(pl[c])) for c in "UVN")
+    az, el, d = math.radians(cam["azimut"]), math.radians(cam["elevation"]), cam["distance"]
+    pos_cam = mathutils.Vector(sb.vers_blender((d * math.cos(el) * math.sin(az), d * math.sin(el), d * math.cos(el) * math.cos(az))))
+    haut = HAUTEUR_ETOILE * k
+    rotation = mathutils.Matrix.Identity(4)
+    for col, vec in enumerate((U, V, N)):      # le repère du plateau : x = U, y = V (haut du plateau), z = normale
+        for lig in range(3):
+            rotation[lig][col] = vec[lig]
+    for n, (u, v) in enumerate(donnees["images"][0]["clous"]):
+        clou = u * U + v * V
+        vers_cam = (pos_cam - clou).normalized()
+        centre = clou + vers_cam * (haut / vers_cam.dot(N))
+        base = centre - N * haut                # le pied de l'étoile, perpendiculaire au plateau
+        etoile = nm.etoile_de_sapin().objet(f"etoile_{n + 1}", k * ECHELLE_ETOILE, cache=False)
+        etoile.matrix_world = mathutils.Matrix.Translation(centre) @ rotation
+        pied = nm.pied_etoile(haut, k * ECHELLE_ETOILE).objet(f"pied_etoile_{n + 1}", 1.0, cache=False)
+        pied.matrix_world = mathutils.Matrix.Translation(base) @ rotation
+        # de petites lampes vives autour de l'étoile : chacune allume une facette différente (des éclats, pas un aplat)
+        for j, (dx, dy, dz, couleur, energie) in enumerate(((-1.4, 0.6, 1.2, (1.0, 0.95, 0.85), 90.0), (1.5, 0.9, 1.0, (0.85, 0.92, 1.0), 90.0),
+                                                            (0.1, -1.6, 1.1, (1.0, 0.8, 0.5), 70.0), (0.0, 0.0, 1.8, (1.0, 1.0, 1.0), 120.0))):
+            lampe = bpy.data.lights.new(f"eclat_etoile_{n + 1}_{j}", "POINT")
+            lampe.energy = energie * k
+            lampe.color = couleur
+            lampe.shadow_soft_size = 0.04
+            ol = bpy.data.objects.new(f"eclat_etoile_{n + 1}_{j}", lampe)
+            bpy.context.scene.collection.objects.link(ol)
+            ol.location = centre + dx * U + dy * V + dz * N
+
+
+def construit_noel(donnees: dict, parent, sortie: Path) -> None:
+    nm.MATERIAUX.clear()
+    images = donnees["images"]
+    k = images[0]["f"] / donnees["echelle"] / 0.02   # la taille des objets suit le facteur f du banc
+    fond_de_sapin(donnees, parent, sortie)
+    for i, lacet in enumerate(images[0]["lacets"]):
+        sources, pas = sources_du_role(lacet["idx"] % 4, k)
+        sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas))
+    boules_des_trous(donnees, parent, k)
+    etoile_du_sapin(donnees, parent, k)
+
+
+def ciel(donnees: dict) -> None:
+    """le monde de studio de scene_bijoux.py, parsemé de petites lumières colorées (une guirlande lointaine) : elles se reflètent dans
+    les boules"""
+    monde = bpy.context.scene.world
+    nodes, liens = monde.node_tree.nodes, monde.node_tree.links
+    fond = next(x for x in nodes if x.bl_idname == "ShaderNodeBackground")
+    sortie = next(x for x in nodes if x.bl_idname == "ShaderNodeOutputWorld")
+    for lien in list(fond.inputs["Color"].links):   # plus de dégradé sombre : un ciel clair et chaud partout, où les métaux se reflètent
+        liens.remove(lien)
+    fond.inputs["Color"].default_value = (0.62, 0.58, 0.55, 1.0)
+    fond.inputs["Strength"].default_value = 1.1
+    coord = nodes.new("ShaderNodeTexCoord")
+    voro = nodes.new("ShaderNodeTexVoronoi")
+    voro.voronoi_dimensions = "3D"
+    voro.inputs["Scale"].default_value = 9.0
+    liens.new(coord.outputs["Generated"], voro.inputs["Vector"])
+    masque = rampe(nodes, [(0.0, "#ffffff"), (0.06, "#000000")])
+    masque.color_ramp.interpolation = "CONSTANT"
+    liens.new(voro.outputs["Distance"], masque.inputs[0])
+    couleur = nodes.new("ShaderNodeVectorMath")
+    couleur.operation = "MULTIPLY"
+    liens.new(voro.outputs["Color"], couleur.inputs[0])
+    liens.new(masque.outputs[0], couleur.inputs[1])
+    lumieres = nodes.new("ShaderNodeBackground")
+    lumieres.inputs["Strength"].default_value = 30.0
+    liens.new(couleur.outputs[0], lumieres.inputs[0])
+    somme = nodes.new("ShaderNodeAddShader")
+    liens.new(fond.outputs[0], somme.inputs[0])
+    liens.new(lumieres.outputs[0], somme.inputs[1])
+    liens.new(somme.outputs[0], sortie.inputs[0])
+    bpy.context.scene.render.use_persistent_data = True   # un film : on garde les aiguilles en mémoire d'une image à l'autre
+
+
+if __name__ == "__main__":
+    sb.main(construit_noel, ciel, "noel")
