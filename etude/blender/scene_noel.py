@@ -273,7 +273,7 @@ def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     liens.new(bsdf.outputs[0], fin.inputs["Surface"])
     coord = nodes.new("ShaderNodeTexCoord")
     tex = nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(str(fichier))
+    tex.image = bpy.data.images.load(str(Path(fichier).resolve()))
     tex.image.colorspace_settings.name = "sRGB"
     tex.image.alpha_mode = "CHANNEL_PACKED"
     tex.interpolation = "Smart"
