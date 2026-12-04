@@ -27,7 +27,8 @@ import noel_modeles as nm
 import scene_bijoux as sb
 from scene_tubes import TENUE_DEBUT, courbes_f, noeuds, rampe
 
-COTE_FOND = (15.0, 17.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
+DECALAGE_FOND = 3.0        # le plan déborde surtout vers le fond (haut du plateau) : une caméra basse voit loin
+COTE_FOND = (15.0, 23.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
 ECHELLE_PERSONNAGES = 1.8   # les personnages sont plus grands que les boules : ils doivent se reconnaître
 RAYON_GROSSES_BOULES = 0.25  # le lacet le plus proche d'un trou passe à 0,28 au plus près, à 0,4 d'ordinaire
 ECHELLE_ETOILE = 1.9   # l'étoile est grande, sur un long pied : elle cache ce qui passe dessous
@@ -181,8 +182,9 @@ def rgb_lin(c: str) -> tuple:
 
 def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     larg, haut = COTE_FOND
-    sommets = [(-larg / 2, -haut / 2, -0.01), (larg / 2, -haut / 2, -0.01), (larg / 2, haut / 2, -0.01), (-larg / 2, haut / 2, -0.01)]
-    fichier = texture_de_sapin(larg, haut, sortie / "texture_sapin.png")
+    y0, y1 = DECALAGE_FOND - haut / 2, DECALAGE_FOND + haut / 2
+    sommets = [(-larg / 2, y0, -0.01), (larg / 2, y0, -0.01), (larg / 2, y1, -0.01), (-larg / 2, y1, -0.01)]
+    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}.png")   # la taille dans le nom : une autre taille, une autre texture
     m = bpy.data.materials.new("lit_de_sapin")
     arbre, nodes, liens = noeuds(m)
     fin = nodes.new("ShaderNodeOutputMaterial")
