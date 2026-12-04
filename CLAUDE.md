@@ -104,7 +104,7 @@ Conventions de signe comparées à celles de l'article *Des matrices pour des tr
   tombent sur les brins ; vérifier une modification par les nombres d'enroulement). Tag `banc-3d` = état de ce banc (non déployé), comme les
   tags `banc-*` des lacets.
 - `etude/bijoux3d/` : **banc 3D des bijoux** (2026-12-03, demande de l'utilisateur ; local, jamais déployé ; `etude/bijoux3d/README.md`) : perles et chaînettes sur un plateau de
-  velours incliné, clou en haut, épingles aux trous, WebGL 2 (`vue.js`), curseurs de caméra et de lumière, scène enregistrée pour Blender (`serveur.py`) ; rendu par `etude/blender/scene_bijoux.py` (Cycles, nœud de géométrie qui répartit perles et maillons le long des lacets).
+  velours incliné, clou en haut, épingles aux trous, WebGL 2 (`vue.js`), curseurs de caméra et de lumière, scène enregistrée pour Blender (`serveur.py`) ; rendu par `etude/blender/scene_bijoux.py` (Cycles, nœud de géométrie qui pose perles et maillons sur un maillage de points animé). Les objets sont **portés par le mouvement du lacet** (`etude/blender/objets_portes.py`, 2026-12-04 : appariement monotone entre images, naissances et morts seulement aux bouts du lacet, au clou, glissement ailleurs ; posés à écart constant depuis le départ ils saccadaient et s'échangeaient) ; options `--cible`, `--flou`, `--extrait K:N`.
 - `etude/blender/` : **les tubes de pierre dans la flaque** (2026-12-02, demande de l'utilisateur ; `etude/blender/README.md`) : le film des
   lacets conformes détendus (exporté par `exporte_film.js`) en scène Blender rendue par Cycles, comme les créations de `../poly-ia-test` (bpy
   dans l'environnement conda `cad-env`, carte AMD par HIP) : tubes de pierres semi-précieuses au rayon variable (jamais en contact, jamais sur

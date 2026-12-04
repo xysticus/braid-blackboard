@@ -16,6 +16,8 @@ Sans --image ni --film : la scène seule (sortie/bijoux_<bijou>_<mot>.blend). --
 import argparse
 import json
 import math
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -25,7 +27,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy
 import mathutils
-from scene_tubes import (FORMATS, QUALITES, TENUE_DEBUT, TENUE_FIN, assemble, configure_rendu, courbes_f, noeuds, rampe, reechantillonne, rgb,
+import objets_portes
+from scene_tubes import (FORMATS, IMAGES_PAR_SECONDE, QUALITES, TENUE_DEBUT, TENUE_FIN, assemble, configure_rendu, courbes_f, noeuds, rampe, reechantillonne, rgb,
                          vues_en_camera)
 
 NB_POINTS = 600   # points d'une courbe de lacet (fixe d'une image à l'autre)
@@ -132,61 +135,91 @@ def objet_primitive(fabrique, nom: str, materiau, parent=None, **kw):
 
 # ---------------------------------------------------------------- les lacets : une courbe, un nœud de géométrie
 
-def groupe_de_repartition(nom: str, source, pas: float):
-    """courbe -> instances de [source] posées tous les [pas] le long de la courbe, l'axe x de la source suivant la tangente (rotation autour de z)"""
+def entrees_des_objets(g, tan_objet):
+    """les champs des objets portés par le lacet (voir objets_portes.py) : le maillage « tangentes » du lacet donne, au sommet de même indice que
+    le point, la tangente (x, y) et l'échelle (z : 0 absent, 1 présent). Rend (tangente, échelle en vecteur, présent)"""
+    n, liens = g.nodes, g.links
+    info = n.new("GeometryNodeObjectInfo"); info.transform_space = "ORIGINAL"; info.inputs["Object"].default_value = tan_objet
+    position = n.new("GeometryNodeInputPosition")
+    indice = n.new("GeometryNodeInputIndex")
+    echantillon = n.new("GeometryNodeSampleIndex"); echantillon.data_type = "FLOAT_VECTOR"; echantillon.domain = "POINT"
+    liens.new(info.outputs["Geometry"], echantillon.inputs["Geometry"])
+    liens.new(position.outputs[0], next(x for x in echantillon.inputs if x.name == "Value" and x.enabled))
+    liens.new(indice.outputs[0], echantillon.inputs["Index"])
+    separe = n.new("ShaderNodeSeparateXYZ")
+    liens.new(next(x for x in echantillon.outputs if x.name == "Value" and x.enabled), separe.inputs[0])
+    tangente = n.new("ShaderNodeCombineXYZ")
+    liens.new(separe.outputs["X"], tangente.inputs["X"]); liens.new(separe.outputs["Y"], tangente.inputs["Y"])
+    taille = n.new("ShaderNodeCombineXYZ")
+    for axe in "XYZ":
+        liens.new(separe.outputs["Z"], taille.inputs[axe])
+    present = n.new("ShaderNodeMath"); present.operation = "GREATER_THAN"; present.inputs[1].default_value = 0.01
+    liens.new(separe.outputs["Z"], present.inputs[0])
+    return tangente.outputs[0], taille.outputs[0], present.outputs[0]
+
+
+def groupe_de_repartition(nom: str, source, tan_objet):
+    """maillage des objets du lacet -> instances de [source] posées sur chacun, l'axe x de la source suivant la tangente (rotation autour de z)"""
     g = bpy.data.node_groups.new(nom, "GeometryNodeTree")
     g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     n, liens = g.nodes, g.links
     entree = n.new("NodeGroupInput"); sortie = n.new("NodeGroupOutput")
-    resample = n.new("GeometryNodeResampleCurve"); resample.inputs["Mode"].default_value = "Length"; resample.inputs["Length"].default_value = pas
     info = n.new("GeometryNodeObjectInfo"); info.transform_space = "ORIGINAL"; info.inputs["Object"].default_value = source
     inst = n.new("GeometryNodeInstanceOnPoints")
-    tangente = n.new("GeometryNodeInputTangent")
+    tangente, taille, present = entrees_des_objets(g, tan_objet)
     classe = "FunctionNodeAlignRotationToVector" if hasattr(bpy.types, "FunctionNodeAlignRotationToVector") else "FunctionNodeAlignEulerToVector"
     aligne = n.new(classe)
     aligne.axis = "X"; aligne.pivot_axis = "Z"
-    liens.new(entree.outputs[0], resample.inputs["Curve"])
-    liens.new(resample.outputs["Curve"], inst.inputs["Points"])
+    liens.new(entree.outputs[0], inst.inputs["Points"])
     liens.new(info.outputs["Geometry"], inst.inputs["Instance"])
-    liens.new(tangente.outputs[0], aligne.inputs["Vector"])
+    liens.new(tangente, aligne.inputs["Vector"])
     liens.new(aligne.outputs[0], inst.inputs["Rotation"])
+    liens.new(taille, inst.inputs["Scale"])
+    liens.new(present, inst.inputs["Selection"])
     liens.new(inst.outputs[0], sortie.inputs[0])
     return g
 
 
-def courbe_de_lacet(i: int, donnees: dict, parent, groupe):
-    """la courbe animée du lacet i (une clé de forme par image enregistrée), qui porte le nœud de géométrie [groupe]"""
-    images = donnees["images"]
-    debut, pas_images = 1 + TENUE_DEBUT, donnees["pas_images"]
-    courbe = bpy.data.curves.new(f"lacet_{i + 1}", "CURVE")
-    courbe.dimensions = "3D"
-    spline = courbe.splines.new("POLY")
-    spline.points.add(NB_POINTS - 1)
-    objet = bpy.data.objects.new(f"lacet_{i + 1}", courbe)
-    bpy.context.scene.collection.objects.link(objet)
-    objet.parent = parent
-    mod = objet.modifiers.new("repartition", "NODES")
-    mod.node_group = groupe
-
-    formes = [reechantillonne(np.array(im["lacets"][i]["pts"]), NB_POINTS) for im in images]
-    for j, pt in enumerate(spline.points):
-        pt.co = (formes[0][j, 0], formes[0][j, 1], 0.0, 1.0)
+def cles_de_formes(objet, formes: np.ndarray, donnees: dict) -> None:
+    """une clé de forme absolue par image enregistrée (formes : (images, points, 3)), jouées par eval_time à l'instant « t » de chaque image"""
+    debut = 1 + TENUE_DEBUT
     objet.shape_key_add(name="image_1", from_mix=False)
-    cles = courbe.shape_keys
+    cles = objet.data.shape_keys
     cles.use_relative = False
-    for k in range(1, len(images)):
+    for k in range(1, len(formes)):
         cle = objet.shape_key_add(name=f"image_{k + 1}", from_mix=False)
-        cle.data.foreach_set("co", np.c_[formes[k], np.zeros(NB_POINTS)].ravel())
+        cle.data.foreach_set("co", formes[k].ravel())
     for cle in cles.key_blocks:
         cle.interpolation = "KEY_LINEAR"
-    for k, im in enumerate(images):   # l'image k du film est à debut + k ; les clés sont à pas_images images l'une de l'autre
+    for k, im in enumerate(donnees["images"]):   # l'image k du film est à debut + t ; les clés sont à pas_images images l'une de l'autre
         cles.eval_time = cles.key_blocks[k].frame
         cles.keyframe_insert("eval_time", frame=debut + im["t"])
     for fc in courbes_f(cles):
         for kp in fc.keyframe_points:
             kp.interpolation = "LINEAR"
-    return objet
+
+
+def courbe_de_lacet(i: int, donnees: dict, parent, fabrique):
+    """les objets du lacet i : un maillage de points (un par objet, jamais rendu) qui porte le nœud de géométrie [fabrique](objet des tangentes),
+    et un maillage « tangentes » de même nombre de sommets (tangente en x et y, échelle en z). Une clé de forme par image enregistrée.
+    Les objets sont portés par le mouvement du lacet (objets_portes.py), ils ne glissent pas le long de lui."""
+    r = donnees["_portes"][i]
+    M, T = r["nombre"], len(donnees["images"])
+    posn = np.concatenate([r["pos"], np.zeros((M, T, 1))], axis=2).transpose(1, 0, 2)
+    tang = np.concatenate([r["tan"], r["echelle"][:, :, None]], axis=2).transpose(1, 0, 2)
+    objets = []
+    for nom, formes in (("tangentes", tang), ("objets", posn)):
+        maillage = bpy.data.meshes.new(f"{nom}_{i + 1}")
+        maillage.from_pydata(formes[0].tolist(), [], [])
+        objet = bpy.data.objects.new(f"{nom}_{i + 1}", maillage)
+        bpy.context.scene.collection.objects.link(objet)
+        objet.parent = parent
+        objets.append(objet)
+        cles_de_formes(objet, formes, donnees)
+    mod = objets[1].modifiers.new("repartition", "NODES")
+    mod.node_group = fabrique(objets[0])
+    return objets[1]
 
 
 def construit_lacets(donnees: dict, parent, perles: bool) -> None:
@@ -206,15 +239,13 @@ def construit_lacets(donnees: dict, parent, perles: bool) -> None:
             source.data.transform(mathutils.Matrix.Translation((0, 0, r)))   # la perle repose sur le velours : sa géométrie est posée dans son propre repère (Object Info, espace ORIGINAL, ignore la position de l'objet)
             source.name = f"perle_{i + 1}"; source.data.materials.append(materiau_perle(coul)); bpy.ops.object.shade_smooth()
             source.hide_render = True; source.hide_viewport = True
-            pas = 2.04 * r
         else:
             pas_m = 6.0 * f
             a, b, rt = 0.8 * pas_m, 0.42 * pas_m, 0.13 * pas_m   # vérifié : ni deux maillons de même sorte qui se touchent, ni un maillon à plat qui coupe son voisin de chant
             s1, f1 = maillon(a, b, rt, "xy", (0, 0, 3.2 * rt))        # à plat, posé sur les barres basses des maillons de chant voisins (le bout du maillon passe dans leur trou)
             s2, f2 = maillon(a, b, rt, "xz", (pas_m, 0, b + rt))        # de chant, sa barre basse sur le velours ; ses bouts passent dans les trous des maillons à plat
             source = objet_de_maillage(f"maillons_{i + 1}", s1 + s2, f1 + [tuple(j + len(s1) for j in fa) for fa in f2], materiau_or(coul), cache=True)
-            pas = 2 * pas_m
-        courbe_de_lacet(i, donnees, parent, groupe_de_repartition(f"repartition_{i + 1}", source, pas))
+        courbe_de_lacet(i, donnees, parent, lambda tan, i=i, source=source: groupe_de_repartition(f"repartition_{i + 1}", source, tan))
 
 
 # ---------------------------------------------------------------- fermoir, velours, éclairage
@@ -308,51 +339,51 @@ def construit_bijoux(donnees: dict, parent, sortie=None) -> None:
     construit_fermoir(donnees, parent)
 
 
-PAS_NOMINAL = 0.12   # l'écart typique entre deux objets d'un lacet (perles, maillons, personnages), pour juger de la vitesse
+PAS_VISIBLE_MIN = 0.08   # sous cet écart, les objets (paillettes, touffes) forment un trait continu : leur déplacement ne saccade pas
 
 
-def retemporise(donnees: dict, cible: float) -> None:
-    """Donne à chaque image enregistrée son instant « t » (en images du film rendu, fractionnaire). Les objets d'un lacet sont posés à écart
-    constant depuis son départ : quand le lacet s'allonge, ils glissent le long de lui, jusqu'à 3 à 8 écarts par image aux pointes de chaque
-    lettre (le film calculé suit une courbe en cloche par lettre) : à 24 images par seconde cela saute (effet de la roue de chariot). On étire donc
-    le temps là où ça glisse vite : jamais plus de [cible] écarts par image (et au plus deux fois plus vite au repos). cible = 0 : le temps du banc."""
+def pas_bijoux(donnees: dict) -> list:
+    """l'écart entre deux objets de chaque lacet (perles : 2,04 rayons ; chaînettes : deux maillons)"""
+    f = donnees["images"][0]["f"] / donnees["echelle"]
+    return [2.04 * 3.3 * f if donnees["style"] == "perles" else 12.0 * f] * len(donnees["images"][0]["lacets"])
+
+
+def porte_les_objets(donnees: dict, pas: list) -> None:
+    """calcule les objets portés par chaque lacet (objets_portes.py) : donnees["_portes"][i]"""
+    t0 = time.time()
+    donnees["_portes"] = []
+    for i, p in enumerate(pas):
+        formes = [objets_portes.reechantillonne(np.array(im["lacets"][i]["pts"]), NB_POINTS) for im in donnees["images"]]
+        donnees["_portes"].append(objets_portes.objets_portes(formes, p, pas_visible=PAS_VISIBLE_MIN))
+    print(f"objets portés par les lacets : {[r['nombre'] for r in donnees['_portes']]} objets ({time.time() - t0:.0f} s)")
+
+
+def retemporise(donnees: dict, pas: list, cible: float) -> None:
+    """Donne à chaque image enregistrée son instant « t » (en images du film rendu, fractionnaire). Les objets suivent le mouvement du lacet
+    (objets_portes.py), mais le film calculé suit une courbe en cloche par lettre : aux pointes, ils vont encore vite (jusqu'à 2 écarts par
+    image). On étire donc le temps là où ils vont vite : jamais plus de [cible] écarts par image (et jamais plus vite que le temps du banc).
+    cible = 0 : le temps du banc."""
     images = donnees["images"]
     for im in images:
         im["t"] = float(im["k"])
     if cible <= 0 or len(images) < 3:
         return
-
-    def reechantillonne_(pts, n=600):
-        p = np.array(pts)
-        c = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
-        t = np.linspace(0, c[-1], n)
-        return np.c_[np.interp(t, c, p[:, 0]), np.interp(t, c, p[:, 1])]
-
-    def objets(P):   # la position des objets : un tous les PAS_NOMINAL depuis le départ
-        c = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
-        t = np.arange(PAS_NOMINAL / 2, c[-1], PAS_NOMINAL)
-        return np.c_[np.interp(t, c, P[:, 0]), np.interp(t, c, P[:, 1])]
-
-    formes = [[objets(reechantillonne_(l["pts"])) for l in im["lacets"]] for im in images]
-    v = []
-    for a in range(len(images) - 1):
-        vit = 0.0
-        for A, B in zip(formes[a], formes[a + 1]):
-            m = min(len(A), len(B))
-            if m:
-                vit = max(vit, np.percentile(np.hypot(*(B[:m] - A[:m]).T), 90) / PAS_NOMINAL)
-        v.append(vit / (images[a + 1]["k"] - images[a]["k"]))   # écarts par image du banc
-    v = np.array(v)
+    v = np.zeros(len(images) - 1)
+    for r, p in zip(donnees["_portes"], pas):
+        if p < PAS_VISIBLE_MIN:   # guirlande de touffes ou de paillettes : un trait continu, son glissement ne se voit pas
+            continue
+        v = np.maximum(v, r["vitesses"] / max(p, PAS_VISIBLE_MIN))
+    v = v / np.diff([im["k"] for im in images])   # écarts par image du banc
     v = np.maximum(v, np.convolve(np.pad(v, 3, mode="edge"), np.ones(7) / 7, mode="valid"))   # on lisse vers le haut : l'allure ne change pas d'un coup
     t = 0.0
     for a in range(len(images) - 1):
         images[a]["t"] = t
-        t += (images[a + 1]["k"] - images[a]["k"]) * max(0.5, v[a] / cible)
+        t += (images[a + 1]["k"] - images[a]["k"]) * max(1.0, v[a] / cible)
     images[-1]["t"] = t
     print(f"temps du film étiré : {images[-1]['k'] + 1} -> {int(math.ceil(t)) + 1} images (cible {cible} écarts par image)")
 
 
-def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> None:
+def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux", pas_des_lacets=pas_bijoux) -> None:
     """[construit](donnees, parent, dossier de sortie) pose le décor sous le plateau ; [apres](donnees) est appelé une fois la lumière et la caméra posées
     (scene_noel.py s'en sert pour son propre décor)"""
     ap = argparse.ArgumentParser()
@@ -362,10 +393,14 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> Non
     ap.add_argument("--film", action="store_true", dest="tout")
     ap.add_argument("--qualite", default="medium", choices=QUALITES)
     ap.add_argument("--format", default="hd", choices=FORMATS)
-    ap.add_argument("--cible", type=float, default=1.25, help="vitesse maximale des objets le long des lacets, en écarts par image ; 0 : le temps du banc (saccades)")
+    ap.add_argument("--flou", type=float, default=0.0, help="flou de mouvement (durée d'obturation, 0,5 = la moitié d'une image) ; 0 : sans (par défaut)")
+    ap.add_argument("--extrait", help="K:N : seulement N images du film, à partir de la position K du banc (pour juger la fluidité en peu de temps)")
+    ap.add_argument("--cible", type=float, default=1.5, help="vitesse maximale des objets le long des lacets, en écarts par image ; 0 : le temps du banc (saccades)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)   # sous « blender -b -P », les arguments suivent « -- »
     donnees = json.load(open(args.scene))
-    retemporise(donnees, args.cible)
+    pas = pas_des_lacets(donnees)
+    porte_les_objets(donnees, pas)
+    retemporise(donnees, pas, args.cible)
     mot = "_".join(str(x) for x in donnees["mot"])
     nom = f"bijoux_{donnees['style']}_{mot}" if prefixe == "bijoux" else f"{prefixe}_{mot}"
     sortie = Path(args.sortie)
@@ -390,7 +425,8 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> Non
     if scene.render.resolution_y > scene.render.resolution_x:   # cadrage vertical : le champ de la vue du banc devient le champ horizontal (les lacets remplissent la largeur)
         scene.camera.data.sensor_fit = "HORIZONTAL"
         scene.camera.data.angle = math.radians(donnees["camera"]["focale"] * 0.84)   # resserré pour que les lacets remplissent la largeur (le plateau déborde)
-    scene.render.use_motion_blur = False   # les perles glissent le long des lacets : le flou de mouvement les étirait en tube lisse
+    scene.render.use_motion_blur = args.flou > 0   # sans flou par défaut : à 3 à 6 écarts par image, il étirait les perles en tube lisse (avec le temps étiré, il peut servir)
+    scene.render.motion_blur_shutter = args.flou or 0.5
     dernier = int(math.ceil(donnees["images"][-1]["t"]))
     scene.frame_start, scene.frame_end = 1, TENUE_DEBUT + dernier + 1 + TENUE_FIN
     vues_en_camera()
@@ -406,6 +442,23 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux") -> Non
         t1 = time.time()
         bpy.ops.render.render(write_still=True)
         print(f"image {args.image} rendue en {time.time() - t1:.1f} s : {scene.render.filepath}")
+    if args.extrait:
+        k0, n = (int(x) for x in args.extrait.split(":"))
+        t0_ = np.interp(k0, [im["k"] for im in donnees["images"]], [im["t"] for im in donnees["images"]])
+        scene.frame_start = TENUE_DEBUT + 1 + int(round(t0_))
+        scene.frame_end = scene.frame_start + n - 1
+        dossier = (sortie / f"extrait_{nom}_{k0}").resolve()
+        dossier.mkdir(exist_ok=True)
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.filepath = str(dossier / "####")
+        t1 = time.time()
+        bpy.ops.render.render(animation=True)
+        print(f"extrait rendu en {time.time() - t1:.0f} s : images {scene.frame_start} à {scene.frame_end}")
+        if shutil.which("ffmpeg"):
+            video = sortie / f"extrait_{nom}_{k0}.mp4"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(IMAGES_PAR_SECONDE), "-start_number", str(scene.frame_start), "-i", str(dossier / "%04d.png"),
+                            "-vf", "format=yuv420p", "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", "-an", str(video)], check=True)
+            print("extrait :", video)
     if args.tout:
         dossier = (sortie / f"film_{nom}").resolve()
         dossier.mkdir(exist_ok=True)

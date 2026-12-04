@@ -48,23 +48,28 @@ ORDRE_DES_PERSONNAGES = ["lutin", "renne", "renne", "traineau", "pere_noel", "ca
 
 # ---------------------------------------------------------------- nœuds de géométrie
 
-def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), tours: float = 0.0, fin: int = 2, ame=None, ecarte=None):
-    """courbe -> une instance toutes les [pas] le long de la courbe, l'axe x de l'objet suivant la tangente ; l'instance numéro i est
-    sources[i mod len(sources)] : les objets se suivent dans l'ordre de la liste"""
+def groupe_sequence(nom: str, sources: list, tan_objet, tournent: tuple = (), tours: float = 0.0, fin: int = 2, ame=None, ecarte=None, pas: float = 0.0):
+    """maillage des objets du lacet (voir scene_bijoux.courbe_de_lacet) -> une instance par sommet, l'axe x de l'objet suivant la tangente ;
+    l'instance numéro i est sources[i mod len(sources)] : les objets se suivent dans l'ordre de la liste (un nouveau-né prend le numéro suivant).
+    Sans [tan_objet] (la guirlande de LED du bord) : l'entrée est une courbe, une instance toutes les [pas], et [ame] est un fil le long de la courbe"""
     g = bpy.data.node_groups.new(nom, "GeometryNodeTree")
     g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     n, liens = g.nodes, g.links
     entree, sortie = n.new("NodeGroupInput"), n.new("NodeGroupOutput")
-    resample = n.new("GeometryNodeResampleCurve")
-    resample.inputs["Mode"].default_value = "Length"
-    resample.inputs["Length"].default_value = pas
-    liens.new(entree.outputs[0], resample.inputs["Curve"])
-    tangente = n.new("GeometryNodeInputTangent")
+    if tan_objet is not None:
+        points, (tangente_champ, taille, present) = entree.outputs[0], sb.entrees_des_objets(g, tan_objet)
+    else:
+        resample = n.new("GeometryNodeResampleCurve")
+        resample.inputs["Mode"].default_value = "Length"
+        resample.inputs["Length"].default_value = pas
+        liens.new(entree.outputs[0], resample.inputs["Curve"])
+        points, taille, present = resample.outputs["Curve"], None, None
+        tangente_champ = n.new("GeometryNodeInputTangent").outputs[0]
     classe = "FunctionNodeAlignRotationToVector" if hasattr(bpy.types, "FunctionNodeAlignRotationToVector") else "FunctionNodeAlignEulerToVector"
     aligne = n.new(classe)
     aligne.axis, aligne.pivot_axis = "X", "Z"
-    liens.new(tangente.outputs[0], aligne.inputs["Vector"])
+    liens.new(tangente_champ, aligne.inputs["Vector"])
     echelle = None
     if ecarte:   # (u, v, rayon) : les objets à moins de [rayon] du clou ne sont pas dessinés (ils s'empilaient au point de départ des lacets)
         cu, cv, rayon = ecarte
@@ -89,7 +94,9 @@ def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), t
         info.transform_space = "ORIGINAL"
         info.inputs["Object"].default_value = source
         inst = n.new("GeometryNodeInstanceOnPoints")
-        liens.new(resample.outputs["Curve"], inst.inputs["Points"])
+        liens.new(points, inst.inputs["Points"])
+        if taille is not None:
+            liens.new(taille, inst.inputs["Scale"])
         liens.new(info.outputs["Geometry"], inst.inputs["Instance"])
         rotation = aligne.outputs[0]
         if s in tournent:   # cet objet tourne sur lui-même (autour de son axe vertical), chacun avec sa phase ; [tours] tours pendant le film
@@ -118,22 +125,29 @@ def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), t
             liens.new(vecteur.outputs[0], tourne.inputs["Rotate By"])
             rotation = tourne.outputs[0]
         liens.new(rotation, inst.inputs["Rotation"])
-        if echelle is not None and S == 1:
-            liens.new(echelle.outputs[0], inst.inputs["Selection"])
+        selection = present   # présent, loin du clou, et de cette source
+        if echelle is not None and present is None:
+            selection = echelle.outputs[0]
+        elif echelle is not None:
+            et0 = n.new("ShaderNodeMath"); et0.operation = "MULTIPLY"
+            liens.new(present, et0.inputs[0]); liens.new(echelle.outputs[0], et0.inputs[1])
+            selection = et0.outputs[0]
+        if S == 1 and selection is not None:
+            liens.new(selection, inst.inputs["Selection"])
         if S > 1:
             egal = n.new("ShaderNodeMath")
             egal.operation = "COMPARE"
             liens.new(reste.outputs[0], egal.inputs[0])
             egal.inputs[1].default_value = float(s)
             egal.inputs[2].default_value = 0.5
-            if echelle is not None:   # cette source, et loin du clou
-                et = n.new("ShaderNodeMath")
-                et.operation = "MULTIPLY"
-                liens.new(egal.outputs[0], et.inputs[0])
-                liens.new(echelle.outputs[0], et.inputs[1])
-                liens.new(et.outputs[0], inst.inputs["Selection"])
+            et = n.new("ShaderNodeMath")
+            et.operation = "MULTIPLY"
+            liens.new(egal.outputs[0], et.inputs[0])
+            if selection is not None:
+                liens.new(selection, et.inputs[1])
             else:
-                liens.new(egal.outputs[0], inst.inputs["Selection"])
+                et.inputs[1].default_value = 1.0
+            liens.new(et.outputs[0], inst.inputs["Selection"])
         liens.new(inst.outputs[0], joint.inputs[0])
     if ame is not None:   # (matériau, rayon) : un fil qui suit toute la courbe
         cercle = n.new("GeometryNodeCurvePrimitiveCircle")
@@ -347,6 +361,16 @@ def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     sb.objet_de_maillage("fond_de_sapin", sommets, [(0, 1, 2, 3)], m, parent)
 
 
+def pas_du_role(role: int, k: float) -> float:
+    """l'écart entre deux objets d'un lacet, selon ce qu'il porte"""
+    return (2.08 * nm.R_BOULE * k, 0.026 * k, 0.31 * k * ECHELLE_PERSONNAGES, 0.04 * k)[role]
+
+
+def pas_des_lacets(donnees: dict) -> list:
+    k = donnees["images"][0]["f"] / donnees["echelle"] / 0.02
+    return [pas_du_role(lacet["idx"] % 4, k) for lacet in donnees["images"][0]["lacets"]]
+
+
 def sources_du_role(role: int, k: float) -> tuple:
     """(objets sources dans l'ordre, pas entre deux instances, indices des sources qui tournent sur elles-mêmes) d'un lacet, selon ce qu'il porte"""
     if role == 0:
@@ -489,7 +513,7 @@ def guirlande_de_led(donnees: dict, parent, k: float) -> None:
     sources = [nm.ampoule(v, fin).objet(f"ampoule_{v}", k) for v in range(4)]
     fil = (nm.mat("fil_led", "#0c2a14", Roughness=0.5), 0.014 * k)
     mod = objet.modifiers.new("ampoules", "NODES")
-    mod.node_group = groupe_sequence("guirlande_led", sources, 0.34 * k, ame=fil)
+    mod.node_group = groupe_sequence("guirlande_led", sources, None, ame=fil, pas=0.34 * k)
 
 
 def construit_noel(donnees: dict, parent, sortie: Path) -> None:
@@ -498,10 +522,10 @@ def construit_noel(donnees: dict, parent, sortie: Path) -> None:
     k = images[0]["f"] / donnees["echelle"] / 0.02   # la taille des objets suit le facteur f du banc
     fond_de_sapin(donnees, parent, sortie)
     for i, lacet in enumerate(images[0]["lacets"]):
-        sources, pas, tournent = sources_du_role(lacet["idx"] % 4, k)
+        sources, _, tournent = sources_du_role(lacet["idx"] % 4, k)
         cu, cv = images[0]["clous"][0]
-        sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas, tournent, TOURS_BOULES, fin_du_film(donnees),
-                                                              ecarte=(cu, cv, 0.8 * k) if lacet["idx"] % 4 == 2 else None))   # le lacet des sujets : pas ceux du clou
+        sb.courbe_de_lacet(i, donnees, parent, lambda tan, i=i, sources=sources, tournent=tournent, lacet=lacet: groupe_sequence(
+            f"sequence_{i + 1}", sources, tan, tournent, TOURS_BOULES, fin_du_film(donnees), ecarte=(cu, cv, 0.8 * k) if lacet["idx"] % 4 == 2 else None))   # le lacet des sujets : pas ceux du clou
     boules_des_trous(donnees, parent, k)
     guirlande_de_led(donnees, parent, k)
     etoile_du_sapin(donnees, parent, k)
@@ -541,4 +565,4 @@ def ciel(donnees: dict) -> None:
 
 
 if __name__ == "__main__":
-    sb.main(construit_noel, ciel, "noel")
+    sb.main(construit_noel, ciel, "noel", pas_des_lacets)
