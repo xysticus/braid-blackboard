@@ -15,6 +15,7 @@ Sorties : sortie/noel_<mot>.blend, PNG, film_noel_<mot>/, MP4.
 """
 
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -25,14 +26,20 @@ import numpy as np
 
 import noel_modeles as nm
 import scene_bijoux as sb
-from scene_tubes import TENUE_DEBUT, courbes_f, noeuds, rampe
+from scene_tubes import TENUE_DEBUT, TENUE_FIN, courbes_f, noeuds, rampe
 
 DECALAGE_FOND = 3.0        # le plan déborde surtout vers le fond (haut du plateau) : une caméra basse voit loin
 COTE_FOND = (15.0, 23.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
 ECHELLE_PERSONNAGES = 1.8   # les personnages sont plus grands que les boules : ils doivent se reconnaître
 RAYON_GROSSES_BOULES = 0.25  # le lacet le plus proche d'un trou passe à 0,28 au plus près, à 0,4 d'ordinaire
 ECHELLE_ETOILE = 1.9   # l'étoile est grande, sur un long pied : elle cache ce qui passe dessous
+DISTANCE_MIROIR = 6.0       # distance de l'étoile au miroir
+COTE_MIROIR = 6.0           # demi-côté du miroir
 HAUTEUR_ETOILE = 0.9   # hauteur de son centre au-dessus du plateau (les personnages montent à 0,5)
+TOURS_ETOILE = 1             # tours de l'étoile sur elle-même pendant le film (un nombre entier : le film boucle)
+TOURS_BOULES = 2             # tours des grosses boules, du père Noël et du lutin
+ARC_LAMPE = 65.0             # la lampe braquée sur l'étoile va de -ARC_LAMPE à +ARC_LAMPE degrés, puis revient
+RAYON_ARC = 5.0              # rayon de cet arc de cercle autour de l'étoile
 ORDRE_DES_BOULES = [0, 7, 3, 9, 5, 12, 1, 10, 6, 13, 2, 8, 4, 11]   # deux voisines ne se ressemblent jamais
 ORDRE_DES_PERSONNAGES = ["lutin", "renne", "renne", "traineau", "pere_noel", "cadeau_rouge", "lutin", "cadeau_bleu", "pere_noel",
                          "cadeau_vert", "renne", "cadeau_violet"]
@@ -40,7 +47,7 @@ ORDRE_DES_PERSONNAGES = ["lutin", "renne", "renne", "traineau", "pere_noel", "ca
 
 # ---------------------------------------------------------------- nœuds de géométrie
 
-def groupe_sequence(nom: str, sources: list, pas: float):
+def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), tours: float = 0.0, fin: int = 2):
     """courbe -> une instance toutes les [pas] le long de la courbe, l'axe x de l'objet suivant la tangente ; l'instance numéro i est
     sources[i mod len(sources)] : les objets se suivent dans l'ordre de la liste"""
     g = bpy.data.node_groups.new(nom, "GeometryNodeTree")
@@ -71,7 +78,33 @@ def groupe_sequence(nom: str, sources: list, pas: float):
         inst = n.new("GeometryNodeInstanceOnPoints")
         liens.new(resample.outputs["Curve"], inst.inputs["Points"])
         liens.new(info.outputs["Geometry"], inst.inputs["Instance"])
-        liens.new(aligne.outputs[0], inst.inputs["Rotation"])
+        rotation = aligne.outputs[0]
+        if s in tournent:   # cet objet tourne sur lui-même (autour de son axe vertical), chacun avec sa phase ; [tours] tours pendant le film
+            temps = n.new("GeometryNodeInputSceneTime")
+            avant = n.new("ShaderNodeMath")
+            avant.operation = "SUBTRACT"
+            avant.inputs[1].default_value = 1.0
+            liens.new(temps.outputs["Frame"], avant.inputs[0])
+            vitesse = n.new("ShaderNodeMath")
+            vitesse.operation = "MULTIPLY"
+            vitesse.inputs[1].default_value = 2 * math.pi * tours / max(1, fin - 1)
+            liens.new(avant.outputs[0], vitesse.inputs[0])
+            phase = n.new("ShaderNodeMath")
+            phase.operation = "MULTIPLY"
+            phase.inputs[1].default_value = 0.9
+            liens.new(indice.outputs[0], phase.inputs[0])
+            angle = n.new("ShaderNodeMath")
+            angle.operation = "ADD"
+            liens.new(vitesse.outputs[0], angle.inputs[0])
+            liens.new(phase.outputs[0], angle.inputs[1])
+            vecteur = n.new("ShaderNodeCombineXYZ")
+            liens.new(angle.outputs[0], vecteur.inputs["Z"])
+            tourne = n.new("FunctionNodeRotateRotation")
+            tourne.rotation_space = "LOCAL"
+            liens.new(aligne.outputs[0], tourne.inputs["Rotation"])
+            liens.new(vecteur.outputs[0], tourne.inputs["Rotate By"])
+            rotation = tourne.outputs[0]
+        liens.new(rotation, inst.inputs["Rotation"])
         if S > 1:
             egal = n.new("ShaderNodeMath")
             egal.operation = "COMPARE"
@@ -85,6 +118,20 @@ def groupe_sequence(nom: str, sources: list, pas: float):
 
 
 # ---------------------------------------------------------------- le décor
+
+def fin_du_film(donnees: dict) -> int:
+    """la dernière image (voir scene_bijoux.main : les images de pause du début et de la fin comprises)"""
+    return TENUE_DEBUT + donnees["images"][-1]["k"] + 1 + TENUE_FIN
+
+
+def tourne_sur_lui_meme(objet, donnees: dict, tours: float) -> None:
+    """[tours] tours autour de l'axe z local de l'objet, d'un bout à l'autre du film (linéaire : le film boucle)"""
+    objet.rotation_euler[2] = 0.0
+    objet.keyframe_insert("rotation_euler", index=2, frame=1)
+    objet.rotation_euler[2] = 2 * math.pi * tours
+    objet.keyframe_insert("rotation_euler", index=2, frame=fin_du_film(donnees))
+    anime_lineaire(objet)
+
 
 def anime_lineaire(objet) -> None:
     for fc in courbes_f(objet):
@@ -209,18 +256,19 @@ def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
 
 
 def sources_du_role(role: int, k: float) -> tuple:
-    """(objets sources dans l'ordre, pas entre deux instances) d'un lacet, selon ce qu'il porte"""
+    """(objets sources dans l'ordre, pas entre deux instances, indices des sources qui tournent sur elles-mêmes) d'un lacet, selon ce qu'il porte"""
     if role == 0:
-        return [nm.boule_de_noel(v).objet(f"boule_{v}", k) for v in ORDRE_DES_BOULES], 2.08 * nm.R_BOULE * k
+        return [nm.boule_de_noel(v).objet(f"boule_{v}", k) for v in ORDRE_DES_BOULES], 2.08 * nm.R_BOULE * k, ()
     if role == 1:
-        return [nm.touffe_doree(v).objet(f"touffe_doree_{v}", k) for v in range(4)], 0.026 * k
+        return [nm.touffe_doree(v).objet(f"touffe_doree_{v}", k) for v in range(4)], 0.026 * k, ()
     if role == 2:
         faits = {"lutin": nm.lutin(), "renne": nm.renne(), "traineau": nm.traineau(), "pere_noel": nm.pere_noel(),
                  "cadeau_rouge": nm.cadeau("#c8102e", nm.OR), "cadeau_bleu": nm.cadeau("#2a5fd0", "#dcdce4"),
                  "cadeau_vert": nm.cadeau("#18803a", "#d01030"), "cadeau_violet": nm.cadeau("#7a2ab8", nm.OR)}
         objets = {nom: a.objet(f"perso_{nom}", k * ECHELLE_PERSONNAGES) for nom, a in faits.items()}
-        return [objets[nom] for nom in ORDRE_DES_PERSONNAGES], 0.31 * k * ECHELLE_PERSONNAGES
-    return [nm.paillettes_argent(v).objet(f"paillettes_{v}", k) for v in range(3)], 0.04 * k
+        tournent = tuple(i for i, nom in enumerate(ORDRE_DES_PERSONNAGES) if nom in ("pere_noel", "lutin"))
+        return [objets[nom] for nom in ORDRE_DES_PERSONNAGES], 0.31 * k * ECHELLE_PERSONNAGES, tournent
+    return [nm.paillettes_argent(v).objet(f"paillettes_{v}", k) for v in range(3)], 0.04 * k, ()
 
 
 def boules_des_trous(donnees: dict, parent, k: float) -> None:
@@ -231,7 +279,8 @@ def boules_des_trous(donnees: dict, parent, k: float) -> None:
         vide = bpy.data.objects.new(f"trou_{ident}", None)
         bpy.context.scene.collection.objects.link(vide)
         vide.parent = parent
-        nm.grosse_boule(ident, RAYON_GROSSES_BOULES * k).objet(f"grosse_boule_{ident}", 1.0, parent=vide, cache=False)
+        boule = nm.grosse_boule(ident, RAYON_GROSSES_BOULES * k).objet(f"grosse_boule_{ident}", 1.0, parent=vide, cache=False)
+        tourne_sur_lui_meme(boule, donnees, TOURS_BOULES * (1 if ident % 2 == 0 else -1))   # deux dans un sens, deux dans l'autre
         for im in images:
             tr = next(x for x in im["trous"] if x["id"] == ident)
             vide.location = (tr["u"], tr["v"], 0.0)
@@ -239,9 +288,55 @@ def boules_des_trous(donnees: dict, parent, k: float) -> None:
         anime_lineaire(vide)
 
 
+def miroir_au_dessus(centre, pos_cam, N, scene_centre) -> None:
+    """un grand miroir au-dessus de la scène, placé là où l'étoile renvoie le regard de la caméra et incliné pour le renvoyer sur la scène :
+    la scène se reflète sur l'étoile. Invisible de la caméra, et sans ombre (il ne cache pas les lampes)"""
+    d = (centre - pos_cam).normalized()
+    r = d - 2 * d.dot(N) * N                      # le rayon renvoyé par une facette parallèle au plateau
+    milieu = centre + r * DISTANCE_MIROIR
+    vers_scene = (scene_centre - milieu).normalized()
+    normale = (vers_scene - r).normalized()       # la normale qui renvoie r vers la scène
+    sommets = [(-COTE_MIROIR, -COTE_MIROIR, 0.0), (COTE_MIROIR, -COTE_MIROIR, 0.0), (COTE_MIROIR, COTE_MIROIR, 0.0), (-COTE_MIROIR, COTE_MIROIR, 0.0)]
+    glace = sb.principled("miroir", "#ffffff", Metallic=1.0, Roughness=0.0)[0]
+    o = sb.objet_de_maillage("miroir", sommets, [(0, 1, 2, 3)], glace)
+    o.matrix_world = mathutils.Matrix.Translation(milieu) @ normale.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    o.visible_camera = bool(os.environ.get("NOEL_MIROIR_VISIBLE"))   # (essai : le rendre visible pour le régler)
+    o.visible_shadow = False
+    print("miroir :", tuple(round(x, 2) for x in milieu), "normale", tuple(round(x, 2) for x in normale), "r", tuple(round(x, 2) for x in r))
+
+
+def lampe_en_arc(donnees: dict, centre) -> None:
+    """un projecteur braqué sur l'étoile, qui va et vient en arc de cercle au-dessus de la scène (dans le plan vertical qui regarde la caméra)"""
+    cible = bpy.data.objects.new("cible_etoile", None)
+    bpy.context.scene.collection.objects.link(cible)
+    cible.location = centre
+    pivot = bpy.data.objects.new("pivot_projecteur", None)
+    bpy.context.scene.collection.objects.link(pivot)
+    pivot.location = centre
+    projo = bpy.data.lights.new("projecteur_etoile", "SPOT")
+    projo.energy = 1500.0
+    projo.spot_size = math.radians(24)
+    projo.spot_blend = 0.45
+    projo.color = (1.0, 0.95, 0.85)
+    projo.shadow_soft_size = 0.1
+    o = bpy.data.objects.new("projecteur_etoile", projo)
+    bpy.context.scene.collection.objects.link(o)
+    o.parent = pivot
+    o.location = (0.0, 0.0, RAYON_ARC)
+    suit = o.constraints.new("TRACK_TO")
+    suit.target = cible
+    suit.track_axis = "TRACK_NEGATIVE_Z"
+    suit.up_axis = "UP_Y"
+    fin = fin_du_film(donnees)
+    for image, angle in ((1, -ARC_LAMPE), ((1 + fin) // 2, ARC_LAMPE), (fin, -ARC_LAMPE)):   # aller, puis retour : le film boucle
+        pivot.rotation_euler[1] = math.radians(angle)
+        pivot.keyframe_insert("rotation_euler", index=1, frame=image)
+
+
 def etoile_du_sapin(donnees: dict, parent, k: float) -> None:
     """l'étoile est parallèle au plateau (la pointe vers le haut du plateau), sur un long pied perpendiculaire au plateau ; son centre est sur
-    le rayon de la caméra qui passe par le clou, à HAUTEUR_ETOILE au-dessus du plateau : vue de la caméra, elle recouvre le départ des lacets"""
+    le rayon de la caméra qui passe par le clou, à HAUTEUR_ETOILE au-dessus du plateau : vue de la caméra, elle recouvre le départ des lacets.
+    Elle tourne sur elle-même, reflète la scène (miroir au-dessus) et un projecteur la balaie en arc de cercle."""
     pl, cam = donnees["plateau"], donnees["camera"]
     U, V, N = (mathutils.Vector(sb.vers_blender(pl[c])) for c in "UVN")
     az, el, d = math.radians(cam["azimut"]), math.radians(cam["elevation"]), cam["distance"]
@@ -256,10 +351,15 @@ def etoile_du_sapin(donnees: dict, parent, k: float) -> None:
         vers_cam = (pos_cam - clou).normalized()
         centre = clou + vers_cam * (haut / vers_cam.dot(N))
         base = centre - N * haut                # le pied de l'étoile, perpendiculaire au plateau
-        etoile = nm.etoile_de_sapin().objet(f"etoile_{n + 1}", k * ECHELLE_ETOILE, cache=False)
-        etoile.matrix_world = mathutils.Matrix.Translation(centre) @ rotation
+        pivot = bpy.data.objects.new(f"pivot_etoile_{n + 1}", None)       # le repère de l'étoile : elle tourne autour de son axe z
+        bpy.context.scene.collection.objects.link(pivot)
+        pivot.matrix_world = mathutils.Matrix.Translation(centre) @ rotation
+        etoile = nm.etoile_de_sapin().objet(f"etoile_{n + 1}", k * ECHELLE_ETOILE, parent=pivot, cache=False)
+        tourne_sur_lui_meme(etoile, donnees, TOURS_ETOILE)
         pied = nm.pied_etoile(haut, k * ECHELLE_ETOILE).objet(f"pied_etoile_{n + 1}", 1.0, cache=False)
         pied.matrix_world = mathutils.Matrix.Translation(base) @ rotation
+        miroir_au_dessus(centre, pos_cam, N, mathutils.Vector((0.0, 0.0, 0.0)))
+        lampe_en_arc(donnees, centre)
         # de petites lampes vives autour de l'étoile : chacune allume une facette différente (des éclats, pas un aplat)
         for j, (dx, dy, dz, couleur, energie) in enumerate(((-1.4, 0.6, 1.2, (1.0, 0.95, 0.85), 90.0), (1.5, 0.9, 1.0, (0.85, 0.92, 1.0), 90.0),
                                                             (0.1, -1.6, 1.1, (1.0, 0.8, 0.5), 70.0), (0.0, 0.0, 1.8, (1.0, 1.0, 1.0), 120.0))):
@@ -278,8 +378,8 @@ def construit_noel(donnees: dict, parent, sortie: Path) -> None:
     k = images[0]["f"] / donnees["echelle"] / 0.02   # la taille des objets suit le facteur f du banc
     fond_de_sapin(donnees, parent, sortie)
     for i, lacet in enumerate(images[0]["lacets"]):
-        sources, pas = sources_du_role(lacet["idx"] % 4, k)
-        sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas))
+        sources, pas, tournent = sources_du_role(lacet["idx"] % 4, k)
+        sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas, tournent, TOURS_BOULES, fin_du_film(donnees)))
     boules_des_trous(donnees, parent, k)
     etoile_du_sapin(donnees, parent, k)
 

@@ -468,27 +468,13 @@ def traineau() -> Assemblage:
 # ---------------------------------------------------------------- l'étoile de sapin
 
 def etoile_de_sapin() -> Assemblage:
-    """la pointe du sapin : une grande étoile de verre rouge à facettes, une seule, centrée sur l'origine, pointe vers +y, à plat (axe z = la normale du plateau une fois posée)"""
+    """la pointe du sapin : une grande étoile de chrome rouge (miroir) à facettes, une seule, centrée sur l'origine, pointe vers +y, à plat (axe z = la normale du plateau une fois posée)"""
     a = Assemblage()
-    def rubis(m, bsdf, nodes, liens):
-        """un rubis : du verre rouge vernis, dont chaque facette brille d'un rouge différent selon son inclinaison (du grenat sombre au rouge
-        vif), pour que l'étoile reste étincelante quoi qu'elle reflète"""
-        geo = nodes.new("ShaderNodeNewGeometry")
-        point = nodes.new("ShaderNodeVectorMath")
-        point.operation = "DOT_PRODUCT"
-        point.inputs[1].default_value = (0.35, 0.45, 0.82)
-        liens.new(geo.outputs["Normal"], point.inputs[0])
-        plage = nodes.new("ShaderNodeMapRange")
-        plage.inputs["From Min"].default_value = -0.1
-        plage.inputs["From Max"].default_value = 1.0
-        liens.new(point.outputs["Value"], plage.inputs["Value"])
-        r = rampe(nodes, [(0.0, "#3a0008"), (0.5, "#c8001e"), (1.0, "#ff4a5a")])
-        liens.new(plage.outputs["Result"], r.inputs[0])
-        liens.new(r.outputs[0], bsdf.inputs["Emission Color"])
-        bsdf.inputs["Emission Strength"].default_value = 1.8
-        bsdf.inputs["Coat Weight"].default_value = 1.0
-        bsdf.inputs["Coat Roughness"].default_value = 0.0
-    a.ajoute(etoile(0.52, 0.21, 0.17), mat("rubis_etoile", "#a00018", rubis, Roughness=0.02, Transmission_Weight=0.35, IOR=1.5), lisse=False)
+    def lueur(m, bsdf, nodes, liens):   # une très légère lueur rouge : l'étoile n'est jamais noire
+        bsdf.inputs["Emission Color"].default_value = (1.0, 0.0, 0.03, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = 0.0
+    # du chrome teinté de rouge (assez clair pour qu'on y voie les couleurs de la scène), lisse comme un miroir : il renvoie tout ce qui est autour (le miroir au-dessus, donc la scène, et les lampes)
+    a.ajoute(etoile(0.52, 0.21, 0.17), mat("chrome_rouge_etoile", "#ff6a70", lueur, Metallic=1.0, Roughness=0.0), lisse=False)
     return a
 
 
