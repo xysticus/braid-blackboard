@@ -234,6 +234,8 @@ def anime_lineaire(objet, chemin: str, indice: int = -1) -> None:
 
 
 def construit_epingles(donnees: dict, parent, perles: bool) -> None:
+    if perles:   # collier de perles : plus de perle blanche (ni d'épingle) aux trous
+        return
     images = donnees["images"]
     f = images[0]["f"] / donnees["echelle"]
     hp = 1.5 * (3.3 if perles else 4.0) * f
@@ -352,7 +354,7 @@ def main() -> None:
     ap.add_argument("--film", action="store_true", dest="tout")
     ap.add_argument("--qualite", default="medium", choices=QUALITES)
     ap.add_argument("--format", default="hd", choices=FORMATS)
-    args = ap.parse_args()
+    args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)   # sous « blender -b -P », les arguments suivent « -- »
     donnees = json.load(open(args.scene))
     perles = donnees["style"] == "perles"
     mot = "_".join(str(x) for x in donnees["mot"])

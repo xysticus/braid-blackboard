@@ -762,15 +762,22 @@ def configure_rendu(qualite: str, format_: str) -> None:
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     prefs = bpy.context.preferences.addons["cycles"].preferences
-    prefs.compute_device_type = "HIP"
-    prefs.get_devices()
+    # carte graphique : Intel Arc (oneAPI), sinon Radeon (HIP), sinon le processeur
     gpu = False
-    for d in prefs.devices:
-        d.use = d.type == "HIP" and "Radeon" in d.name
-        gpu |= d.use
+    for type_, marque in (("ONEAPI", "Arc"), ("HIP", "Radeon")):
+        try:
+            prefs.compute_device_type = type_
+            prefs.get_devices()
+        except (TypeError, ValueError):   # ce Blender n'a pas ce moteur de calcul
+            continue
+        for d in prefs.devices:
+            d.use = d.type == type_ and marque in d.name
+            gpu |= d.use
+        if gpu:
+            break
     scene.cycles.device = "GPU" if gpu else "CPU"
     try:
-        prefs.use_hiprt = True
+        prefs.use_hiprt = prefs.compute_device_type == "HIP"
     except AttributeError:
         pass
     print("rendu sur", [d.name for d in prefs.devices if d.use] or ["CPU"])

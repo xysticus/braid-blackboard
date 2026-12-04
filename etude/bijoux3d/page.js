@@ -96,7 +96,7 @@ function groupes(o, ctx) {
   }
   // les épingles : tige d'or plantée dans le velours, tête sphérique ou pierre sertie
   const hp = 1.5 * (o.perles ? 3.3 : 4) * o.f / ECHELLE;
-  for (const t of o.trous) {
+  for (const t of o.perles ? [] : o.trous) {   // collier de perles : plus de perle blanche (ni d'épingle) aux trous
     const pc = o.perles ? rgb('#f3eee4') : rgb(PIERRES[t.id % PIERRES.length]), rt = Math.max(0.04, 0.12 * t.r + 0.02);
     ajoute('cylindre', mul(P.U, rt), mul(P.N, hp), mul(P.V, rt), monde(P, t.u, t.v, -0.1), rgb('#d4af37'), 2);
     ajoute('sphere', mul([1, 0, 0], t.r), mul([0, 1, 0], t.r), mul([0, 0, 1], t.r), monde(P, t.u, t.v, hp + t.r * 0.5), o.perles ? pc : pc, o.perles ? 1 : 2);
