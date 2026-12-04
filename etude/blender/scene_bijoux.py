@@ -383,6 +383,26 @@ def retemporise(donnees: dict, pas: list, cible: float) -> None:
     print(f"temps du film étiré : {images[-1]['k'] + 1} -> {int(math.ceil(t)) + 1} images (cible {cible} écarts par image)")
 
 
+def configure_eevee(qualite: str) -> None:
+    """EEVEE (temps réel) à la place de Cycles : lancer par « blender -b » ; réflexions et ombres par lancer de rayons à l'écran"""
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    ee = scene.eevee
+    echantillons = {"rapide": 32, "medium": 64, "lourd": 128}.get(qualite, 64)
+    for nom, val in (("taa_render_samples", echantillons), ("use_raytracing", True), ("use_shadows", True), ("use_volumetric_shadows", False),
+                     ("shadow_ray_count", 2), ("shadow_step_count", 8), ("use_fast_gi", False)):
+        try:
+            setattr(ee, nom, val)
+        except (AttributeError, TypeError):
+            print("EEVEE : réglage absent :", nom)
+    try:
+        ee.ray_tracing_options.resolution_scale = "1"
+    except (AttributeError, TypeError):
+        pass
+    scene.render.use_motion_blur = False
+    print("rendu EEVEE,", echantillons, "échantillons")
+
+
 def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux", pas_des_lacets=pas_bijoux) -> None:
     """[construit](donnees, parent, dossier de sortie) pose le décor sous le plateau ; [apres](donnees) est appelé une fois la lumière et la caméra posées
     (scene_noel.py s'en sert pour son propre décor)"""
@@ -395,6 +415,8 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux", pas_de
     ap.add_argument("--format", default="hd", choices=FORMATS)
     ap.add_argument("--flou", type=float, default=0.0, help="flou de mouvement (durée d'obturation, 0,5 = la moitié d'une image) ; 0 : sans (par défaut)")
     ap.add_argument("--extrait", help="K:N : seulement N images du film, à partir de la position K du banc (pour juger la fluidité en peu de temps)")
+    ap.add_argument("--moteur", default="cycles", choices=["cycles", "eevee"], help="eevee : le moteur temps réel (bien plus rapide, reflets et ombres approchés)")
+    ap.add_argument("--elevation", type=float, help="hauteur de la caméra en degrés (remplace celle de la scène enregistrée ; plus petit = plus bas)")
     ap.add_argument("--cible", type=float, default=1.5, help="vitesse maximale des objets le long des lacets, en écarts par image ; 0 : le temps du banc (saccades)")
     args = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else None)   # sous « blender -b -P », les arguments suivent « -- »
     donnees = json.load(open(args.scene))
@@ -403,6 +425,11 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux", pas_de
     retemporise(donnees, pas, args.cible)
     mot = "_".join(str(x) for x in donnees["mot"])
     nom = f"bijoux_{donnees['style']}_{mot}" if prefixe == "bijoux" else f"{prefixe}_{mot}"
+    if args.elevation is not None:
+        donnees["camera"]["elevation"] = args.elevation
+        nom += f"_cam{args.elevation:g}"
+    if args.moteur == "eevee":
+        nom += "_eevee"
     sortie = Path(args.sortie)
     sortie.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -422,6 +449,8 @@ def main(construit=construit_bijoux, apres=None, prefixe: str = "bijoux", pas_de
     if apres is not None:
         apres(donnees)
     configure_rendu(args.qualite, args.format)
+    if args.moteur == "eevee":
+        configure_eevee(args.qualite)
     if scene.render.resolution_y > scene.render.resolution_x:   # cadrage vertical : le champ de la vue du banc devient le champ horizontal (les lacets remplissent la largeur)
         scene.camera.data.sensor_fit = "HORIZONTAL"
         scene.camera.data.angle = math.radians(donnees["camera"]["focale"] * 0.84)   # resserré pour que les lacets remplissent la largeur (le plateau déborde)

@@ -28,8 +28,8 @@ import noel_modeles as nm
 import scene_bijoux as sb
 from scene_tubes import TENUE_DEBUT, TENUE_FIN, courbes_f, noeuds, rampe
 
-DECALAGE_FOND = 3.0        # le plan déborde surtout vers le fond (haut du plateau) : une caméra basse voit loin
-COTE_FOND = (15.0, 23.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
+DECALAGE_FOND = 6.5        # le plan déborde surtout vers le fond (haut du plateau) : une caméra basse voit loin
+COTE_FOND = (15.0, 30.0)    # le lit d'aiguilles déborde largement du plateau (cadrage vertical comme à l'italienne)
 ECHELLE_PERSONNAGES = 1.8   # les personnages sont plus grands que les boules : ils doivent se reconnaître
 RAYON_GROSSES_BOULES = 0.25  # le lacet le plus proche d'un trou passe à 0,28 au plus près, à 0,4 d'ordinaire
 ECHELLE_ETOILE = 1.0   # une petite étoile, sans pied (posée juste au-dessus du clou)
