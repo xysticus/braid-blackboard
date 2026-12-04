@@ -516,3 +516,74 @@ def paillettes_argent(variante: int) -> Assemblage:
     a.ajoute(cone(0.068, 0.068, 0.0035, 18), metal(couleur, rugosite), T(0, 0, 0.065) @ inclinaisons[variante % 3], lisse=False)
     a.ajoute(cone(0.007, 0.007, 0.04, 8), metal("#9a9aa8", 0.2), T(-0.02, 0, 0.02) @ Ry(PI / 2))
     return a
+
+
+# ---------------------------------------------------------------- la guirlande de LED qui clignote
+
+def materiau_led(nom: str, couleur: str, cycles: int, fin: int, halo: bool = False):
+    """une ampoule émissive qui clignote : l'éclat suit un sinus dont la phase est propre à chaque instance (Object Info > Random), et dont le
+    temps (un nœud « Valeur » animé de 0 à 1 sur le film) fait [cycles] tours : un nombre entier, le film boucle. Avec [halo], une sphère plus
+    grande, transparente, qui ne brille qu'en son centre."""
+    from scene_tubes import noeuds, courbes_f
+    m = bpy.data.materials.new(nom)
+    arbre, nodes, liens = noeuds(m)
+    sortie = nodes.new("ShaderNodeOutputMaterial")
+    temps = nodes.new("ShaderNodeValue")
+    temps.name = "Temps"
+    alea = nodes.new("ShaderNodeObjectInfo")
+
+    def calc(op, *entrees):
+        n = nodes.new("ShaderNodeMath")
+        n.operation = op
+        for i, e in enumerate(entrees):
+            if isinstance(e, (int, float)):
+                n.inputs[i].default_value = float(e)
+            else:
+                liens.new(e, n.inputs[i])
+        return n.outputs[0]
+
+    x = calc("ADD", calc("MULTIPLY", temps.outputs[0], float(cycles)), alea.outputs["Random"])
+    clin = calc("MULTIPLY_ADD", calc("SINE", calc("MULTIPLY", x, 2 * PI)), 0.5, 0.5)        # 0..1
+    eclat = calc("POWER", clin, 3.0)
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (*rgb_led(couleur), 1.0)
+    if halo:
+        facing = nodes.new("ShaderNodeLayerWeight")
+        facing.inputs["Blend"].default_value = 0.5
+        centre = calc("POWER", facing.outputs["Facing"], 6.0)
+        emission.inputs["Strength"].default_value = 6.0
+        transparent = nodes.new("ShaderNodeBsdfTransparent")
+        melange = nodes.new("ShaderNodeMixShader")
+        liens.new(calc("MULTIPLY", centre, calc("MULTIPLY", eclat, 0.55)), melange.inputs["Fac"])
+        liens.new(transparent.outputs[0], melange.inputs[1])
+        liens.new(emission.outputs[0], melange.inputs[2])
+        liens.new(melange.outputs[0], sortie.inputs["Surface"])
+    else:
+        liens.new(calc("MULTIPLY_ADD", eclat, 16.0, 0.5), emission.inputs["Strength"])
+        liens.new(emission.outputs[0], sortie.inputs["Surface"])
+    temps.outputs[0].default_value = 0.0
+    arbre.keyframe_insert(data_path='nodes["Temps"].outputs[0].default_value', frame=1)
+    temps.outputs[0].default_value = 1.0
+    arbre.keyframe_insert(data_path='nodes["Temps"].outputs[0].default_value', frame=fin)
+    for fc in courbes_f(arbre):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+    return m
+
+
+def rgb_led(c: str) -> tuple:
+    v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v)
+
+
+COULEURS_LED = ["#ff2a2a", "#ffc93a", "#2aff6a", "#3a7aff"]
+
+
+def ampoule(variante: int, fin: int) -> Assemblage:
+    """une ampoule (couleur selon la variante), son culot et son halo, posés sur le fil (le fil est à z = 0)"""
+    a = Assemblage()
+    couleur = COULEURS_LED[variante % len(COULEURS_LED)]
+    a.ajoute(cone(0.03, 0.026, 0.05, 12), mat("culot_led", "#1a1a1a", Roughness=0.4), T(0, 0, 0.0))
+    a.ajoute(sphere(0.052, 0.046, 0.062, nu=16, nv=10), materiau_led(f"led_{variante}", couleur, 24, fin), T(0, 0, 0.1))
+    a.ajoute(sphere(0.12, nu=14, nv=10), materiau_led(f"halo_{variante}", couleur, 24, fin, halo=True), T(0, 0, 0.1))
+    return a

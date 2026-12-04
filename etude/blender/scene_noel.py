@@ -33,6 +33,7 @@ COTE_FOND = (15.0, 23.0)    # le lit d'aiguilles déborde largement du plateau (
 ECHELLE_PERSONNAGES = 1.8   # les personnages sont plus grands que les boules : ils doivent se reconnaître
 RAYON_GROSSES_BOULES = 0.25  # le lacet le plus proche d'un trou passe à 0,28 au plus près, à 0,4 d'ordinaire
 ECHELLE_ETOILE = 1.9   # l'étoile est grande, sur un long pied : elle cache ce qui passe dessous
+MARGE_LED = 0.2             # la guirlande de LED fait le tour du plateau, un peu en dehors
 DISTANCE_MIROIR = 6.0       # distance de l'étoile au miroir
 COTE_MIROIR = 6.0           # demi-côté du miroir
 HAUTEUR_ETOILE = 0.9   # hauteur de son centre au-dessus du plateau (les personnages montent à 0,5)
@@ -47,7 +48,7 @@ ORDRE_DES_PERSONNAGES = ["lutin", "renne", "renne", "traineau", "pere_noel", "ca
 
 # ---------------------------------------------------------------- nœuds de géométrie
 
-def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), tours: float = 0.0, fin: int = 2):
+def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), tours: float = 0.0, fin: int = 2, ame=None):
     """courbe -> une instance toutes les [pas] le long de la courbe, l'axe x de l'objet suivant la tangente ; l'instance numéro i est
     sources[i mod len(sources)] : les objets se suivent dans l'ordre de la liste"""
     g = bpy.data.node_groups.new(nom, "GeometryNodeTree")
@@ -113,6 +114,17 @@ def groupe_sequence(nom: str, sources: list, pas: float, tournent: tuple = (), t
             egal.inputs[2].default_value = 0.5
             liens.new(egal.outputs[0], inst.inputs["Selection"])
         liens.new(inst.outputs[0], joint.inputs[0])
+    if ame is not None:   # (matériau, rayon) : un fil qui suit toute la courbe
+        cercle = n.new("GeometryNodeCurvePrimitiveCircle")
+        cercle.inputs["Resolution"].default_value = 8
+        cercle.inputs["Radius"].default_value = ame[1]
+        vers_maillage = n.new("GeometryNodeCurveToMesh")
+        liens.new(entree.outputs[0], vers_maillage.inputs["Curve"])
+        liens.new(cercle.outputs["Curve"], vers_maillage.inputs["Profile Curve"])
+        materiau = n.new("GeometryNodeSetMaterial")
+        materiau.inputs["Material"].default_value = ame[0]
+        liens.new(vers_maillage.outputs["Mesh"], materiau.inputs["Geometry"])
+        liens.new(materiau.outputs[0], joint.inputs[0])
     liens.new(joint.outputs[0], sortie.inputs[0])
     return g
 
@@ -159,7 +171,7 @@ def trace(img, rng, x, y, angle, longueur, col0, col1, haut, large: int) -> None
             img[yy[ok], xx[ok]] = np.concatenate([v[:, :3] * bord, v[:, 3:]], axis=1)
 
 
-def texture_de_sapin(larg: float, haut: float, chemin: Path, px_par_unite: float = 270.0, graine: int = 11) -> Path:
+def texture_de_sapin(larg: float, haut: float, chemin: Path, coins: tuple, px_par_unite: float = 270.0, graine: int = 11) -> Path:
     """le lit d'aiguilles de sapin : un PNG (couleur en RVB, relief en alpha) dessiné ici, sans le moindre objet de plus dans la scène.
     Une couche sombre au fond, des brindilles, puis des gerbes de trois aiguilles qui divergent, de plus en plus claires ; chacune
     recouvre les précédentes, le relief suit cet ordre, et des éclats d'or finissent le tout."""
@@ -209,6 +221,27 @@ def texture_de_sapin(larg: float, haut: float, chemin: Path, px_par_unite: float
     ombre = np.repeat(np.repeat(0.7 + 0.6 * ombre, 8, axis=0), 8, axis=1)
     ombre = np.pad(ombre, ((0, H - ombre.shape[0]), (0, W - ombre.shape[1])), mode="edge")
     img[..., :3] *= ombre[..., None]
+    # de la neige sur les quatre coins du plateau du banc (coins = demi-largeur et demi-hauteur du plateau) : des congères aux bords irréguliers,
+    # blanc bleuté un peu pailleté, en relief (l'alpha monte)
+    y1 = DECALAGE_FOND + haut / 2
+    neige = np.array(rgb_lin("#fbfdff"), np.float32)
+    R = 2.6
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cu, cv = sx * coins[0], sy * coins[1]
+            c0, c1 = max(0, int((cu + larg / 2 - R) * px_par_unite)), min(W, int((cu + larg / 2 + R) * px_par_unite))
+            r0, r1 = max(0, int((y1 - (cv + R)) * px_par_unite)), min(H, int((y1 - (cv - R)) * px_par_unite))
+            uu = -larg / 2 + np.arange(c0, c1) / px_par_unite
+            vv = y1 - np.arange(r0, r1) / px_par_unite
+            d = np.hypot(uu[None, :] - cu, vv[:, None] - cv)
+            bruit = gaussian_filter(rng.random((r1 - r0, c1 - c0)).astype(np.float32), 14)
+            bruit = (bruit - bruit.min()) / (bruit.max() - bruit.min())
+            m = np.clip((np.exp(-(d / 1.5) ** 2) * 1.3 + (bruit - 0.5) * 1.0 - 0.4) * 3.0, 0.0, 1.0) * np.clip((R - d) / 0.8, 0.0, 1.0)
+            m = gaussian_filter(m, 3)
+            brillant = 0.93 + 0.07 * rng.random(m.shape).astype(np.float32)
+            boite = img[r0:r1, c0:c1]
+            boite[..., :3] = boite[..., :3] * (1 - m[..., None]) + neige * brillant[..., None] * m[..., None]
+            boite[..., 3] = boite[..., 3] * (1 - m) + (0.55 + 0.4 * m) * m
     img = np.clip(img, 0.0, 1.0)
     chemin.parent.mkdir(parents=True, exist_ok=True)
     image = bpy.data.images.new("aiguilles_ecrite", W, H, alpha=True)
@@ -231,7 +264,8 @@ def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     larg, haut = COTE_FOND
     y0, y1 = DECALAGE_FOND - haut / 2, DECALAGE_FOND + haut / 2
     sommets = [(-larg / 2, y0, -0.01), (larg / 2, y0, -0.01), (larg / 2, y1, -0.01), (-larg / 2, y1, -0.01)]
-    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}.png")   # la taille dans le nom : une autre taille, une autre texture
+    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}_neige.png",
+                              (donnees["plateau"]["largeur"] / 2, donnees["plateau"]["hauteur"] / 2))   # la taille dans le nom : une autre taille, une autre texture
     m = bpy.data.materials.new("lit_de_sapin")
     arbre, nodes, liens = noeuds(m)
     fin = nodes.new("ShaderNodeOutputMaterial")
@@ -372,6 +406,40 @@ def etoile_du_sapin(donnees: dict, parent, k: float) -> None:
             ol.location = centre + dx * U + dy * V + dz * N
 
 
+def rectangle_arrondi(a: float, b: float, rayon: float, n: int = 480) -> list:
+    """n points régulièrement espacés d'un rectangle de demi-côtés a et b aux coins arrondis, de z = 0"""
+    pas = 2 * math.pi * rayon / 4
+    morceaux = []
+    for (cx, cy, debut) in ((a - rayon, b - rayon, 0.0), (-(a - rayon), b - rayon, 90.0), (-(a - rayon), -(b - rayon), 180.0), (a - rayon, -(b - rayon), 270.0)):
+        for i in range(30):
+            t = math.radians(debut + 90.0 * i / 29)
+            morceaux.append((cx + rayon * math.cos(t), cy + rayon * math.sin(t)))
+    pts = np.array(morceaux + [morceaux[0]])
+    from scene_tubes import reechantillonne
+    return reechantillonne(pts, n + 1)[:-1]
+
+
+def guirlande_de_led(donnees: dict, parent, k: float) -> None:
+    """une guirlande de LED qui clignote (quatre couleurs, chacune sa phase) autour du plateau du banc : un fil et des ampoules"""
+    pl = donnees["plateau"]
+    fin = fin_du_film(donnees)
+    pts = rectangle_arrondi(pl["largeur"] / 2 + MARGE_LED, pl["hauteur"] / 2 + MARGE_LED, 0.7)
+    courbe = bpy.data.curves.new("guirlande_led", "CURVE")
+    courbe.dimensions = "3D"
+    spline = courbe.splines.new("POLY")
+    spline.points.add(len(pts) - 1)
+    spline.use_cyclic_u = True
+    for pt, (x, y) in zip(spline.points, pts):
+        pt.co = (x, y, 0.02, 1.0)
+    objet = bpy.data.objects.new("guirlande_led", courbe)
+    bpy.context.scene.collection.objects.link(objet)
+    objet.parent = parent
+    sources = [nm.ampoule(v, fin).objet(f"ampoule_{v}", k) for v in range(4)]
+    fil = (nm.mat("fil_led", "#0c2a14", Roughness=0.5), 0.014 * k)
+    mod = objet.modifiers.new("ampoules", "NODES")
+    mod.node_group = groupe_sequence("guirlande_led", sources, 0.34 * k, ame=fil)
+
+
 def construit_noel(donnees: dict, parent, sortie: Path) -> None:
     nm.MATERIAUX.clear()
     images = donnees["images"]
@@ -381,6 +449,7 @@ def construit_noel(donnees: dict, parent, sortie: Path) -> None:
         sources, pas, tournent = sources_du_role(lacet["idx"] % 4, k)
         sb.courbe_de_lacet(i, donnees, parent, groupe_sequence(f"sequence_{i + 1}", sources, pas, tournent, TOURS_BOULES, fin_du_film(donnees)))
     boules_des_trous(donnees, parent, k)
+    guirlande_de_led(donnees, parent, k)
     etoile_du_sapin(donnees, parent, k)
 
 
