@@ -1,15 +1,15 @@
 """Les bijoux sur leur présentoir de velours : une scène Blender (Cycles) faite de la scène enregistrée par le banc 3D (etude/bijoux3d/,
 bouton « enregistrer la scène pour Blender » → etude/bijoux3d/sortie/scene.json), comme scene_tubes.py l'est du film des lacets.
 
-Le collier de perles (ou les chaînettes d'or) est posé sur un plateau de velours incliné, le fermoir (le clou) en haut ; les trous sont des
-épingles à tête plantées dans le velours. La caméra, la lumière, l'inclinaison et la couleur du velours sont ceux du banc.
+Le collier de perles (ou les chaînettes d'or) est posé sur un plateau de velours incliné, le fermoir (le clou) en haut ; les trous ne sont pas
+figurés (ni épingle ni perle). La caméra, la lumière, l'inclinaison et la couleur du velours sont ceux du banc.
 Tout est construit dans le repère du plateau (x vers la droite, y vers le haut du plateau, z sa normale), sous un objet vide « plateau » qui
 porte l'inclinaison. Chaque lacet est une courbe à nombre de points fixe, une clé de forme par image enregistrée (comme les tubes) ; un
 nœud de géométrie (Resample Curve en longueur, puis Instance on Points aligné sur la tangente) y répartit les perles ou les maillons : leur
-nombre suit la longueur du lacet. Les épingles suivent leur trou par des images clés.
+nombre suit la longueur du lacet.
 
-Usage (environnement cad-env) :
-  python etude/blender/scene_bijoux.py etude/bijoux3d/sortie/scene.json etude/bijoux3d/sortie/ [--image N | --film] [--qualite …] [--format …]
+Usage (Blender 5, depuis WSL le Blender de Windows : voir etude/bijoux3d/README.md ; formats hd, ecran, carre, vertical) :
+  blender -b -P etude/blender/scene_bijoux.py -- etude/bijoux3d/sortie/scene.json etude/bijoux3d/sortie/ [--image N | --film] [--qualite …] [--format …]
 Sans --image ni --film : la scène seule (sortie/bijoux_<bijou>_<mot>.blend). --image N : la N-ième image enregistrée (1 = la première).
 """
 
@@ -79,24 +79,8 @@ def materiau_perle(couleur: str):
     return m
 
 
-def materiau_nacre():
-    m, bsdf, *_ = principled("nacre", "#f3eee4", Roughness=0.1)
-    bsdf.inputs["Coat Weight"].default_value = 1.0
-    bsdf.inputs["Sheen Weight"].default_value = 0.7
-    bsdf.inputs["Sheen Tint"].default_value = (0.75, 0.82, 0.98, 1)
-    bsdf.inputs["Thin Film Thickness"].default_value = 450.0   # le voile irisé
-    bsdf.inputs["Thin Film IOR"].default_value = 1.4
-    return m
-
-
 def materiau_or(couleur: str = "#d4af37"):
     m, bsdf, *_ = principled("or_" + couleur[1:], couleur, Metallic=1.0, Roughness=0.14)
-    return m
-
-
-def materiau_pierre(couleur: str):
-    m, bsdf, *_ = principled("pierre_" + couleur[1:], couleur, Roughness=0.04, Transmission_Weight=0.65)
-    bsdf.inputs["IOR"].default_value = 1.6
     return m
 
 
@@ -225,42 +209,7 @@ def construit_lacets(donnees: dict, parent, perles: bool) -> None:
                 kp.interpolation = "LINEAR"
 
 
-# ---------------------------------------------------------------- épingles, fermoir, velours, éclairage
-
-def anime_lineaire(objet, chemin: str, indice: int = -1) -> None:
-    for fc in courbes_f(objet):
-        for kp in fc.keyframe_points:
-            kp.interpolation = "LINEAR"
-
-
-def construit_epingles(donnees: dict, parent, perles: bool) -> None:
-    return   # ni perle blanche ni épingle aux trous (perles comme chaînettes) ; le reste de la fonction est gardé au cas où
-    images = donnees["images"]
-    f = images[0]["f"] / donnees["echelle"]
-    hp = 1.5 * (3.3 if perles else 4.0) * f
-    debut = 1 + TENUE_DEBUT
-    or_ = materiau_or()
-    for t in range(len(images[0]["trous"])):
-        ident = images[0]["trous"][t]["id"]
-        tete_mat = materiau_nacre() if perles else materiau_pierre(donnees["couleurs"]["pierres"][ident % len(donnees["couleurs"]["pierres"])])
-        r0 = images[0]["trous"][t]["r"]
-        vide = bpy.data.objects.new(f"epingle_{t + 1}", None)
-        bpy.context.scene.collection.objects.link(vide)
-        vide.parent = parent
-        rt = max(0.04, 0.12 * r0 + 0.02)
-        tige = objet_primitive(bpy.ops.mesh.primitive_cylinder_add, f"tige_{t + 1}", or_, vide, vertices=32, radius=rt, depth=hp + 0.1, location=(0, 0, (hp - 0.1) / 2))
-        tete = objet_primitive(bpy.ops.mesh.primitive_uv_sphere_add, f"tete_{t + 1}", tete_mat, vide, segments=48, ring_count=24, radius=1.0, location=(0, 0, 0))
-        for k, im in enumerate(images):
-            tr = next(x for x in im["trous"] if x["id"] == ident)
-            vide.location = (tr["u"], tr["v"], 0.0)
-            vide.keyframe_insert("location", frame=debut + im["k"])
-            tete.location = (0, 0, hp + tr["r"] * 0.5)
-            tete.scale = (tr["r"],) * 3
-            tete.keyframe_insert("location", frame=debut + im["k"])
-            tete.keyframe_insert("scale", frame=debut + im["k"])
-        for o in (vide, tete):
-            anime_lineaire(o, "")
-
+# ---------------------------------------------------------------- fermoir, velours, éclairage
 
 def construit_fermoir(donnees: dict, parent) -> None:
     f = donnees["images"][0]["f"] / donnees["echelle"]
@@ -374,7 +323,6 @@ def main() -> None:
     parent.matrix_world = m
     construit_velours(donnees, parent)
     construit_lacets(donnees, parent, perles)
-    construit_epingles(donnees, parent, perles)
     construit_fermoir(donnees, parent)
     construit_lumiere_et_camera(donnees)
     configure_rendu(args.qualite, args.format)
