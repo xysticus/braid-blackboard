@@ -4,8 +4,8 @@ Les styles « collier de perles » et « chaînettes en or » du banc des lacets
 (comme un présentoir de bijoutier), **le clou (le fermoir) en haut**, les brins qui retombent ; les trous sont des épingles à tête (nacrée ou pierre
 sertie) plantées dans le velours. Les lacets restent plans (rien ne se déforme) : la 3D sert au rendu, pas aux mathématiques.
 Étape 1 (faite) : ce banc, avec des curseurs de caméra et de lumière, et l'enregistrement de la scène. Étape 2 (faite, 2026-12-03) :
-`etude/blender/scene_bijoux.py` lit la scène (même chaîne que `scene_tubes.py` : Cycles, carte AMD par HIP ; perles et maillons en instances le long
-des lacets par un nœud de géométrie, velours à « sheen »).
+`etude/blender/scene_bijoux.py` lit la scène (même chaîne que `scene_tubes.py` : Cycles, carte Intel Arc par oneAPI, sinon Radeon par HIP, sinon le
+processeur ; perles et maillons en instances le long des lacets par un nœud de géométrie, velours à « sheen »).
 
 ## Lancer
 
@@ -29,8 +29,15 @@ Depuis la racine du dépôt : `python3 etude/bijoux3d/serveur.py` (port 8010 ; s
 
 ## Le rendu Blender
 
-Depuis la racine du dépôt (environnement `cad-env`) :
-`conda run -n cad-env python etude/blender/scene_bijoux.py etude/bijoux3d/sortie/scene.json etude/bijoux3d/sortie/ --image 40 --qualite medium --format ecran`
-(`--film` pour toutes les images puis le MP4 AV1 ; `--qualite rapide|medium|lourd`, `--format hd|ecran|carre`). Sorties : `bijoux_<bijou>_<mot>.blend`,
-PNG, `film_…/`, MP4. Caméra, lumière, inclinaison et velours sont ceux du banc : on règle dans le navigateur, on enregistre, on rend.
-Une image à 1280 × 720 prend environ 2 s.
+**Sous WSL, avec un Blender pour Windows** (la carte graphique n'est pas visible depuis WSL : le Blender Linux ou `bpy` en `pip` calculent sur le processeur,
+2,5 fois plus lentement ; `scipy` doit être présent dans le Python du Blender). Depuis la racine du dépôt :
+```
+B=/mnt/c/<…>/blender-5.3.0-windows-x64/blender.exe; R=$(wslpath -w "$PWD")   # chemins Windows (UNC) pour Blender
+"$B" -b -P "$R\\etude\\blender\\scene_bijoux.py" -- "$R\\etude\\bijoux3d\\sortie\\scene.json" "$R\\etude\\bijoux3d\\sortie\\" --image 40 --qualite medium --format ecran
+```
+(les arguments du script suivent `--` ; `--film` pour toutes les images puis le MP4 AV1 ; `--qualite rapide|medium|lourd`, `--format hd|ecran|carre`).
+Sorties : `bijoux_<bijou>_<mot>.blend`, PNG, `film_…/`, MP4. Caméra, lumière, inclinaison et velours sont ceux du banc : on règle dans le navigateur,
+on enregistre, on rend. Mesures (Intel Arc Pro 140T, 1280 × 720, medium) : une image en 4 s (16 s la première fois : compilation des noyaux) ; le film
+complet (624 images : le film dénouer-nouer de la scène, dont une image sur deux est enregistrée (289), plus des images de pause au début et à la fin) en 30 min. Si `ffmpeg` n'est pas dans le PATH de Windows, le script laisse les PNG :
+`ffmpeg -framerate 24 -i film_…/%04d.png -pix_fmt yuv420p -c:v libsvtav1 -crf 30 -preset 10 film_….mp4` (côté WSL).
+Sans carte graphique : `conda run -n cad-env python etude/blender/scene_bijoux.py <scene.json> <sortie>/ …` (environnement avec `bpy`, `scipy`, `pillow`).
