@@ -234,8 +234,7 @@ def anime_lineaire(objet, chemin: str, indice: int = -1) -> None:
 
 
 def construit_epingles(donnees: dict, parent, perles: bool) -> None:
-    if perles:   # collier de perles : plus de perle blanche (ni d'épingle) aux trous
-        return
+    return   # ni perle blanche ni épingle aux trous (perles comme chaînettes) ; le reste de la fonction est gardé au cas où
     images = donnees["images"]
     f = images[0]["f"] / donnees["echelle"]
     hp = 1.5 * (3.3 if perles else 4.0) * f
@@ -379,6 +378,9 @@ def main() -> None:
     construit_fermoir(donnees, parent)
     construit_lumiere_et_camera(donnees)
     configure_rendu(args.qualite, args.format)
+    if scene.render.resolution_y > scene.render.resolution_x:   # cadrage vertical : le champ de la vue du banc devient le champ horizontal (les lacets remplissent la largeur)
+        scene.camera.data.sensor_fit = "HORIZONTAL"
+        scene.camera.data.angle = math.radians(donnees["camera"]["focale"] * 0.84)   # resserré pour que les lacets remplissent la largeur (le plateau déborde)
     scene.render.use_motion_blur = False   # les perles glissent le long des lacets : le flou de mouvement les étirait en tube lisse
     dernier = donnees["images"][-1]["k"]
     scene.frame_start, scene.frame_end = 1, TENUE_DEBUT + dernier + 1 + TENUE_FIN

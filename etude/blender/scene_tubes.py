@@ -45,7 +45,7 @@ ENFONCEMENT = 0.35        # l'axe d'un tube est à 0,35 rayon au-dessus de l'eau
 TENUE_DEBUT, TENUE_FIN = 12, 36   # images où le film reste sur sa première et sa dernière image
 IMAGES_PAR_SECONDE = 24
 QUALITES = {"rapide": 32, "medium": 96, "lourd": 256}
-FORMATS = {"hd": (1920, 1080), "ecran": (1280, 720), "carre": (1080, 1080)}
+FORMATS = {"hd": (1920, 1080), "ecran": (1280, 720), "carre": (1080, 1080), "vertical": (1080, 1920)}
 
 PIERRES = ["malachite", "lapis", "quartz_rose", "amethyste_claire", "oeil_de_tigre", "turquoise", "jade", "cornaline"]
 
