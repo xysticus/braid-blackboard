@@ -171,7 +171,7 @@ def trace(img, rng, x, y, angle, longueur, col0, col1, haut, large: int) -> None
             img[yy[ok], xx[ok]] = np.concatenate([v[:, :3] * bord, v[:, 3:]], axis=1)
 
 
-def texture_de_sapin(larg: float, haut: float, chemin: Path, coins: tuple, px_par_unite: float = 270.0, graine: int = 11) -> Path:
+def texture_de_sapin(larg: float, haut: float, chemin: Path, centres: list, px_par_unite: float = 270.0, graine: int = 11) -> Path:
     """le lit d'aiguilles de sapin : un PNG (couleur en RVB, relief en alpha) dessiné ici, sans le moindre objet de plus dans la scène.
     Une couche sombre au fond, des brindilles, puis des gerbes de trois aiguilles qui divergent, de plus en plus claires ; chacune
     recouvre les précédentes, le relief suit cet ordre, et des éclats d'or finissent le tout."""
@@ -221,14 +221,13 @@ def texture_de_sapin(larg: float, haut: float, chemin: Path, coins: tuple, px_pa
     ombre = np.repeat(np.repeat(0.7 + 0.6 * ombre, 8, axis=0), 8, axis=1)
     ombre = np.pad(ombre, ((0, H - ombre.shape[0]), (0, W - ombre.shape[1])), mode="edge")
     img[..., :3] *= ombre[..., None]
-    # de la neige sur les quatre coins du plateau du banc (coins = demi-largeur et demi-hauteur du plateau) : des congères aux bords irréguliers,
-    # blanc bleuté un peu pailleté, en relief (l'alpha monte)
+    # de la neige dans les quatre coins du cadre (centres : leurs positions sur le plateau, voir coins_du_cadre) : des congères aux bords
+    # irréguliers, blanc bleuté un peu pailleté, en relief (l'alpha monte) ; elles débordent du plateau, la caméra basse n'en voit que les coins du cadre
     y1 = DECALAGE_FOND + haut / 2
-    neige = np.array(rgb_lin("#fbfdff"), np.float32)
-    R = 2.6
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cu, cv = sx * coins[0], sy * coins[1]
+    neige = np.array(rgb_lin("#e9f0f8"), np.float32)
+    R = 2.8
+    for cu, cv in centres:
+        if True:
             c0, c1 = max(0, int((cu + larg / 2 - R) * px_par_unite)), min(W, int((cu + larg / 2 + R) * px_par_unite))
             r0, r1 = max(0, int((y1 - (cv + R)) * px_par_unite)), min(H, int((y1 - (cv - R)) * px_par_unite))
             uu = -larg / 2 + np.arange(c0, c1) / px_par_unite
@@ -236,9 +235,11 @@ def texture_de_sapin(larg: float, haut: float, chemin: Path, coins: tuple, px_pa
             d = np.hypot(uu[None, :] - cu, vv[:, None] - cv)
             bruit = gaussian_filter(rng.random((r1 - r0, c1 - c0)).astype(np.float32), 14)
             bruit = (bruit - bruit.min()) / (bruit.max() - bruit.min())
-            m = np.clip((np.exp(-(d / 1.5) ** 2) * 1.3 + (bruit - 0.5) * 1.0 - 0.4) * 3.0, 0.0, 1.0) * np.clip((R - d) / 0.8, 0.0, 1.0)
-            m = gaussian_filter(m, 3)
-            brillant = 0.93 + 0.07 * rng.random(m.shape).astype(np.float32)
+            m = np.clip((np.exp(-(d / 1.4) ** 2) * 1.3 + (bruit - 0.5) * 1.0 - 0.4) * 3.0, 0.0, 1.0) * np.clip((R - d) / 0.8, 0.0, 1.0)
+            m = np.minimum(gaussian_filter(m, 3), 0.9)   # jamais un blanc plat : on devine les aiguilles dessous
+            creux = gaussian_filter(rng.random(m.shape).astype(np.float32), 6)
+            creux = (creux - creux.min()) / (creux.max() - creux.min())
+            brillant = 0.78 + 0.16 * creux + 0.06 * rng.random(m.shape).astype(np.float32)   # des creux et des bosses de neige
             boite = img[r0:r1, c0:c1]
             boite[..., :3] = boite[..., :3] * (1 - m[..., None]) + neige * brillant[..., None] * m[..., None]
             boite[..., 3] = boite[..., 3] * (1 - m) + (0.55 + 0.4 * m) * m
@@ -260,12 +261,32 @@ def rgb_lin(c: str) -> tuple:
     return tuple(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
 
+def coins_du_cadre(donnees: dict, rentre: float = 0.6, aspect: float = 1080 / 1920) -> list:
+    """les quatre coins du cadre vertical, projetés sur le plateau (u, v), ramenés de [rentre] vers le centre : là où la neige doit se voir"""
+    c, pl = donnees["camera"], donnees["plateau"]
+    az, el, d = math.radians(c["azimut"]), math.radians(c["elevation"]), c["distance"]
+    oeil = np.array(sb.vers_blender((d * math.cos(el) * math.sin(az), d * math.sin(el), d * math.cos(el) * math.cos(az))))
+    avant = -oeil / np.linalg.norm(oeil)
+    droite = np.cross(avant, [0, 0, 1.0]); droite /= np.linalg.norm(droite)
+    haut = np.cross(droite, avant)
+    U, V, N = (np.array(sb.vers_blender(pl[k])) for k in "UVN")
+    th = math.tan(math.radians(c["focale"] * 0.84) / 2)
+    coins = []
+    for x in (-1, 1):
+        for y in (-1, 1):
+            r = avant + x * th * droite + y * th / aspect * haut
+            p = oeil - (oeil @ N) / (r @ N) * r
+            u, v = float(p @ U), float(p @ V)
+            coins.append((u - np.sign(u) * rentre, v - np.sign(v - DECALAGE_FOND / 2) * rentre))
+    return coins
+
+
 def fond_de_sapin(donnees: dict, parent, sortie: Path) -> None:
     larg, haut = COTE_FOND
     y0, y1 = DECALAGE_FOND - haut / 2, DECALAGE_FOND + haut / 2
     sommets = [(-larg / 2, y0, -0.01), (larg / 2, y0, -0.01), (larg / 2, y1, -0.01), (-larg / 2, y1, -0.01)]
-    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}_neige.png",
-                              (donnees["plateau"]["largeur"] / 2, donnees["plateau"]["hauteur"] / 2))   # la taille dans le nom : une autre taille, une autre texture
+    fichier = texture_de_sapin(larg, haut, sortie / f"texture_sapin_{larg:g}x{haut:g}_neige_cadre4.png",
+                              coins_du_cadre(donnees))   # la taille dans le nom : une autre taille, une autre texture
     m = bpy.data.materials.new("lit_de_sapin")
     arbre, nodes, liens = noeuds(m)
     fin = nodes.new("ShaderNodeOutputMaterial")
